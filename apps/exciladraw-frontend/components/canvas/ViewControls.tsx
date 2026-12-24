@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Maximize2, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -45,8 +46,31 @@ function IconButton({
     );
 }
 
+/**
+ * The zoom level, kept out of React state. Zooming changes it many times a
+ * second, and only this one number on screen needs to know.
+ */
+export function createZoomStore() {
+    let percent = 100;
+    const listeners = new Set<() => void>();
+    return {
+        get: () => percent,
+        set(zoom: number) {
+            const next = Math.round(zoom * 100);
+            if (next === percent) return;
+            percent = next;
+            listeners.forEach((listener) => listener());
+        },
+        subscribe(listener: () => void) {
+            listeners.add(listener);
+            return () => { listeners.delete(listener); };
+        },
+    };
+}
+export type ZoomStore = ReturnType<typeof createZoomStore>;
+
 export function ViewControls({
-    zoom,
+    store,
     onZoomIn,
     onZoomOut,
     onZoomReset,
@@ -56,7 +80,7 @@ export function ViewControls({
     canUndo,
     canRedo,
 }: {
-    zoom: number;
+    store: ZoomStore;
     onZoomIn: () => void;
     onZoomOut: () => void;
     onZoomReset: () => void;
@@ -66,6 +90,7 @@ export function ViewControls({
     canUndo: boolean;
     canRedo: boolean;
 }) {
+    const percent = useSyncExternalStore(store.subscribe, store.get, () => 100);
     return (
         <div className="pointer-events-auto flex items-center gap-2">
             <div className="panel flex items-center rounded-xl p-1">
@@ -77,10 +102,10 @@ export function ViewControls({
                         <button
                             type="button"
                             onClick={onZoomReset}
-                            aria-label={`Zoom is ${Math.round(zoom * 100)} percent. Reset to 100 percent`}
+                            aria-label={`Zoom is ${percent} percent. Reset to 100 percent`}
                             className="h-8 min-w-[54px] rounded-lg px-1 font-mono text-[11px] tabular-nums text-chalk-300 transition-colors duration-150 hover:bg-ink-750 hover:text-chalk-100"
                         >
-                            {Math.round(zoom * 100)}%
+                            {percent}%
                         </button>
                     </TooltipTrigger>
                     <TooltipContent side="top">Reset zoom to 100%</TooltipContent>

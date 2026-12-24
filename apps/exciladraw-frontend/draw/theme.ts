@@ -21,6 +21,50 @@ export function displayColor(color: string, theme: BoardTheme) {
     return theme === "light" ? LIGHT_INKS[color.toLowerCase()] ?? color : color;
 }
 
+const darkened = new Map<string, string>();
+
+/**
+ * Turns a colour chosen for white paper into its dark-board twin: lightness is
+ * flipped while the hue stays put, so black ink reads as chalk and a pale blue
+ * box becomes a deep blue one. It is the same transform Excalidraw's dark mode
+ * applies (`invert(93%) hue-rotate(180deg)`), so an imported diagram looks the
+ * way it did there.
+ */
+export function paperToDark(color: string): string {
+    if (color === "transparent") return color;
+    const known = darkened.get(color);
+    if (known) return known;
+    let hex = color.slice(1);
+    if (hex.length === 3 || hex.length === 4) hex = Array.from(hex, (c) => c + c).join("");
+    if (hex.length < 6) return color;
+    const [r, g, b] = [0, 2, 4].map((i) => 0.93 - 0.86 * (parseInt(hex.slice(i, i + 2), 16) / 255)) as [number, number, number];
+    // the hue-rotate(180deg) matrix from the CSS filter effects spec
+    const rotated = [
+        -0.574 * r + 1.43 * g + 0.144 * b,
+        0.426 * r + 0.43 * g + 0.144 * b,
+        0.426 * r + 1.43 * g - 0.856 * b,
+    ];
+    const result = `#${rotated.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("")}${hex.slice(6)}`;
+    darkened.set(color, result);
+    return result;
+}
+
 export function displayStyle(style: ShapeStyle, theme: BoardTheme): ShapeStyle {
-    return { ...style, strokeColor: displayColor(style.strokeColor, theme), fillColor: displayColor(style.fillColor, theme) };
+    const paper = style.paperInk;
+    const ink = (color: string, channel: "stroke" | "fill") => {
+        if (paper !== "both" && paper !== channel) return displayColor(color, theme);
+        return theme === "dark" ? paperToDark(color) : color;
+    };
+    return { ...style, strokeColor: ink(style.strokeColor, "stroke"), fillColor: ink(style.fillColor, "fill") };
+}
+
+/** Applies a style change, marking recoloured channels as the app's own inks. */
+export function restyle(style: ShapeStyle, patch: Partial<ShapeStyle>): ShapeStyle {
+    const next = { ...style, ...patch };
+    if (!style.paperInk || "paperInk" in patch) return next;
+    const stroke = style.paperInk !== "fill" && !("strokeColor" in patch);
+    const fill = style.paperInk !== "stroke" && !("fillColor" in patch);
+    if (stroke || fill) next.paperInk = stroke && fill ? "both" : stroke ? "stroke" : "fill";
+    else delete next.paperInk;
+    return next;
 }

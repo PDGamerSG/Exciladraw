@@ -1,4 +1,5 @@
 import { MAX_DOCUMENT_BYTES, parseDocument } from "./document";
+import { isExcalidraw } from "./excalidraw";
 import { DEFAULT_STYLE, newShapeId, type Shape } from "./types";
 
 /** Native text clipboard data works across tabs without clipboard permissions. */
@@ -9,7 +10,7 @@ export function readClipboard(text: string): Shape[] {
     }
     let data: unknown;
     try { data = JSON.parse(text); } catch { /* Ordinary text is a new label. */ }
-    if (data && typeof data === "object" && "type" in data && data.type === "exciladraw") {
+    if (isExcalidraw(data) || (data && typeof data === "object" && "type" in data && data.type === "exciladraw")) {
         return parseDocument(text);
     }
     if (text.length > 2000) throw new Error("Text is too long. Paste up to 2,000 characters at a time.");

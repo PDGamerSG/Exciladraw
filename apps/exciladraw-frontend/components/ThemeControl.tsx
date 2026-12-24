@@ -2,20 +2,26 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
-export function ThemeControl() {
+export function ThemeControl({ className }: { className?: string }) {
     const { theme, setPreference } = useTheme();
     const dark = theme === "dark";
     return (
-        <button type="button" role="switch" aria-label="Dark mode" aria-checked={dark}
+        <button
+            type="button"
+            role="switch"
+            aria-label="Dark mode"
+            aria-checked={dark}
             title={dark ? "Switch to light mode" : "Switch to dark mode"}
             onClick={() => setPreference(dark ? "light" : "dark")}
-            className="pointer-events-auto inline-flex h-9 w-16 shrink-0 items-center justify-center rounded-full border border-ink-700 bg-ink-850 text-chalk-300 transition-colors hover:border-amber-400">
-            <span className="relative h-6 w-12 rounded-full bg-ink-700 dark:bg-amber-400">
-                <Sun className="absolute left-1.5 top-1.5 h-3 w-3 text-chalk-100 dark:text-ink-950" aria-hidden />
-                <Moon className="absolute right-1.5 top-1.5 h-3 w-3 text-chalk-100 dark:text-ink-950" aria-hidden />
-                <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-ink-850 transition-transform dark:translate-x-6 dark:bg-ink-950" />
-            </span>
+            className={cn(
+                "pointer-events-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-chalk-300 transition-[color,background-color,transform] duration-150 hover:bg-ink-800 hover:text-chalk-100",
+                className
+            )}
+        >
+            <Sun className="hidden h-4 w-4 dark:block" aria-hidden />
+            <Moon className="h-4 w-4 dark:hidden" aria-hidden />
         </button>
     );
 }

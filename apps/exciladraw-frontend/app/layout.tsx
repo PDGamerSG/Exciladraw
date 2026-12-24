@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { fontVariables, inter } from '@/lib/fonts';
+import { Toaster } from 'sonner';
 import './globals.css';
 
 const title = 'Exciladraw — a whiteboard your whole team can draw on';
@@ -34,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: `(function(){var p='dark';try{p=localStorage.getItem('exciladraw-theme')||p}catch(e){}var d=p!=='light'&&(p!=='system'||matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.dataset.theme=d?'dark':'light'})()` }} />
       </head>
-      <body className={`${inter.className} bg-ink-950 text-chalk-100`}>{children}</body>
+      <body className={`${inter.className} bg-ink-950 text-chalk-100`}>{children}<Toaster position="bottom-center" toastOptions={{ style: { background: 'var(--ink-850)', borderColor: 'var(--ink-700)', color: 'var(--chalk-100)', borderRadius: 12, boxShadow: 'var(--panel-shadow)' } }} /></body>
     </html>
   );
 }

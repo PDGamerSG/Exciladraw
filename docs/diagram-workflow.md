@@ -28,12 +28,12 @@ protocol. No drawing engine replacement or third-party artwork is involved.
   Each arrangement is one undo step.
 - Use **Save board file**, or select part of a diagram and choose **Save selection
   as file** to make your own reusable snippet.
-- Choose **Import board file** to insert a saved file. Existing shapes stay intact,
+- Choose **Open a drawing** to insert a saved file. Existing shapes stay intact,
   imported shapes receive fresh IDs, and one undo removes the entire insert.
 
-The file format is this project's `.exciladraw.json` format, not Excalidraw's
-`.excalidraw` or draw.io's XML format. Version 1 contains `type: "exciladraw"`,
-`version: 1`, and a `shapes` array. Files are limited to 5 MB and 2,000 shapes;
+Boards are saved in this project's own `.exciladraw.json` format, and
+`.excalidraw` files open too. A board file is JSON with `type: "exciladraw"`,
+`version: 1`, and a `shapes` array. Files are limited to 5 MB and 5,000 shapes;
 invalid files are rejected in full before changing the board. Oversized boards
 can be saved in smaller selections. Room IDs, tokens, and invite codes are not
 included in the files.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { ArrowLeft, Download, Keyboard, LogOut, Menu, Trash2, LayoutTemplate, FolderOpen, Save } from "lucide-react";
+import { ArrowLeft, Download, FolderOpen, Grid3x3, Keyboard, LayoutTemplate, LogOut, Menu, Pencil, Save, Trash2 } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -17,8 +17,9 @@ const itemClass =
 
 export function BoardMenu({
     onExport,
-    onExportSvg,
-    onExportSelectionSvg,
+    onRename,
+    onToggleGrid,
+    gridVisible,
     onTemplates,
     onImport,
     onSave,
@@ -31,8 +32,10 @@ export function BoardMenu({
     canClear,
 }: {
     onExport: () => void;
-    onExportSvg: () => void;
-    onExportSelectionSvg: () => void;
+    /** Absent for guests, who cannot rename someone else's board. */
+    onRename?: () => void;
+    onToggleGrid: () => void;
+    gridVisible: boolean;
     onTemplates: () => void;
     onImport: () => void;
     onSave: () => void;
@@ -80,7 +83,7 @@ export function BoardMenu({
                 <DropdownMenuItem asChild className={itemClass}>
                     <Link href="/room">
                         <ArrowLeft />
-                        Back to your boards
+                        Back to your diagrams
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="my-1.5 bg-ink-700" />
@@ -88,7 +91,7 @@ export function BoardMenu({
                     <LayoutTemplate /> Browse templates
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onImport} disabled={!ready} className={itemClass}>
-                    <FolderOpen /> Import board file
+                    <FolderOpen /> Open a drawing
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onSave} disabled={!ready || !canClear} className={itemClass}>
                     <Save /> Save board file
@@ -96,15 +99,17 @@ export function BoardMenu({
                 <DropdownMenuItem onSelect={onSaveSelection} disabled={!ready || !canSaveSelection} className={itemClass}>
                     <Save /> Save selection as file
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onExport} disabled={!canClear} className={itemClass}>
-                    <Download />
-                    Export as PNG
+                <DropdownMenuItem onSelect={() => { pendingDialog.current = onExport; }} disabled={!ready || !canClear} className={itemClass}>
+                    <Download /> Export image
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onExportSvg} disabled={!ready || !canClear} className={itemClass}>
-                    <Download /> Export board as SVG
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onExportSelectionSvg} disabled={!ready || !canSaveSelection} className={itemClass}>
-                    <Download /> Export selection as SVG
+                <DropdownMenuSeparator className="my-1.5 bg-ink-700" />
+                {onRename && (
+                    <DropdownMenuItem onSelect={() => { pendingDialog.current = onRename; }} className={itemClass}>
+                        <Pencil /> Rename or move
+                    </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={onToggleGrid} className={itemClass}>
+                    <Grid3x3 /> {gridVisible ? "Hide grid" : "Show grid"}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => { pendingDialog.current = onShowShortcuts; }} className={itemClass}>
                     <Keyboard />

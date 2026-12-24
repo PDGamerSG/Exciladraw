@@ -1,26 +1,25 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-    ArrowRight,
-    Loader2,
-    LogOut,
-    PenLine,
-    Plus,
-    Share2,
-    Trash2,
-    Users,
-    KeyRound,
-} from "lucide-react";
+import { FileUp, KeyRound, Loader2, LogOut, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, UserRound } from "lucide-react";
+import { joinRoomName, splitRoomName } from "@repo/common/types";
 import { api, clearToken, errorMessage, getToken, isAuthError } from "@/lib/api";
+import { clearCache, dropCache } from "@/draw/cache";
+import { wakeServers } from "@/lib/wake";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ShareDialog } from "@/components/canvas/ShareDialog";
 import { ThemeControl } from "@/components/ThemeControl";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
+import { DiagramThumb } from "@/components/DiagramThumb";
+import { ImportDialog } from "@/components/ImportDialog";
+import { RenameDialog } from "@/components/RenameDialog";
 import { Wordmark } from "@/components/Wordmark";
-import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Room = {
     id: number;
@@ -31,8 +30,55 @@ type Room = {
     inviteCode?: string;
 };
 
+const UNFILED = "Not in a section";
+
+const menuClass = "panel w-52 rounded-xl border-ink-700 bg-ink-850 p-1.5 text-chalk-100";
+const itemClass = "gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-chalk-300 focus:bg-ink-750 focus:text-chalk-100 [&_svg]:size-4 [&_svg]:text-chalk-500";
+
 function plural(count: number, one: string, many: string) {
     return `${count} ${count === 1 ? one : many}`;
+}
+
+function DiagramCard({ room, onRename, onShare, onRemove }: { room: Room; onRename: () => void; onShare: () => void; onRemove: () => void }) {
+    const { title } = splitRoomName(room.slug);
+    return (
+        <li className="group relative overflow-hidden rounded-xl border border-ink-800 bg-ink-900 transition-[border-color,transform] duration-200 ease-[var(--ease-out)] focus-within:border-ink-600 hover:border-ink-600">
+            <DiagramThumb roomId={room.id} count={room.shapeCount} />
+            <div className="flex items-center gap-2 border-t border-ink-800 py-2.5 pl-3.5 pr-2">
+                <div className="min-w-0 flex-1">
+                    {/* the link covers the whole card, and the menu sits above it */}
+                    <Link href={`/canvas/${room.id}`} className="block truncate text-[13px] font-medium text-chalk-100 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-amber-400" title={title}>
+                        {title}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-chalk-500">
+                        {room.shapeCount ? plural(room.shapeCount, "shape", "shapes") : "Empty"}
+                        {room.memberCount > 1 && `, ${plural(room.memberCount, "person", "people")}`}
+                        {!room.isAdmin && <span className="text-amber-400">, shared with you</span>}
+                    </p>
+                </div>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <button type="button" aria-label={`Options for ${title}`}
+                            className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chalk-500 transition-colors duration-150 hover:bg-ink-750 hover:text-chalk-100 data-[state=open]:bg-ink-750 data-[state=open]:text-chalk-100">
+                            <MoreHorizontal className="h-4 w-4" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" sideOffset={6} className={menuClass}>
+                        {room.isAdmin && (
+                            <>
+                                <DropdownMenuItem onSelect={onRename} className={itemClass}><Pencil /> Rename or move</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onShare} className={itemClass}><Share2 /> Invite people</DropdownMenuItem>
+                                <DropdownMenuSeparator className="my-1.5 bg-ink-700" />
+                            </>
+                        )}
+                        <DropdownMenuItem onSelect={onRemove} className={cn(itemClass, "focus:bg-destructive/12 focus:text-destructive [&_svg]:focus:text-destructive")}>
+                            <Trash2 /> {room.isAdmin ? "Delete" : "Leave"}
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+        </li>
+    );
 }
 
 export function RoomList() {
@@ -40,59 +86,107 @@ export function RoomList() {
     const [rooms, setRooms] = useState<Room[]>([]);
     const [roomName, setRoomName] = useState("");
     const [loading, setLoading] = useState(true);
+    const [slow, setSlow] = useState(false);
     const [creating, setCreating] = useState(false);
     const [error, setError] = useState("");
+    const [query, setQuery] = useState("");
+    const [section, setSection] = useState<string | null>(null);
     const [sharing, setSharing] = useState<Room | null>(null);
+    const [renaming, setRenaming] = useState<Room | null>(null);
     const [confirming, setConfirming] = useState<Room | null>(null);
     const [removing, setRemoving] = useState(false);
     const [passwordOpen, setPasswordOpen] = useState(false);
+    const [importing, setImporting] = useState<{ files?: File[] } | null>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
     const closePassword = useCallback(() => setPasswordOpen(false), []);
 
     const signOut = useCallback(() => {
+        void clearCache();
         clearToken();
         router.push("/signin");
     }, [router]);
+
+    const load = useCallback(async () => {
+        try {
+            const res = await api.get<{ rooms: Room[] }>("/room");
+            setRooms(res.data.rooms ?? []);
+            setError("");
+        } catch (err) {
+            // an expired or rejected token should send you back to sign in
+            // rather than leaving you on an empty list
+            if (isAuthError(err)) signOut();
+            else setError(errorMessage(err, "Couldn't load your diagrams."));
+        } finally {
+            setLoading(false);
+        }
+    }, [signOut]);
 
     useEffect(() => {
         if (!getToken()) {
             router.push("/signin");
             return;
         }
-        let cancelled = false;
-        api
-            .get<{ rooms: Room[] }>("/room")
-            .then((res) => {
-                if (!cancelled) setRooms(res.data.rooms ?? []);
-            })
-            .catch((err) => {
-                if (cancelled) return;
-                // an expired or rejected token should send you back to sign in
-                // rather than leaving you on an empty list
-                if (isAuthError(err)) {
-                    signOut();
-                    return;
-                }
-                setError(errorMessage(err, "Couldn't load your boards."));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
+        wakeServers();
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set once the request answers
+        void load();
+        const timer = setTimeout(() => setSlow(true), 4000);
+        return () => clearTimeout(timer);
+    }, [router, load]);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (e.key !== "/" || e.metaKey || e.ctrlKey || target?.closest?.("input, textarea, [role=dialog], [role=menu]")) return;
+            e.preventDefault();
+            searchRef.current?.focus();
         };
-    }, [router, signOut]);
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, []);
+
+    const sections = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const room of rooms) {
+            const name = splitRoomName(room.slug).section || UNFILED;
+            counts.set(name, (counts.get(name) ?? 0) + 1);
+        }
+        return [...counts].sort(([a], [b]) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b)));
+    }, [rooms]);
+    const named = sections.map(([name]) => name).filter((name) => name !== UNFILED);
+    // the last diagram in a section can be moved or deleted while it is open
+    const current = section !== null && sections.some(([name]) => name === section) ? section : null;
+
+    const groups = useMemo(() => {
+        const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const shown = rooms.filter((room) => {
+            if (current && (splitRoomName(room.slug).section || UNFILED) !== current) return false;
+            return words.every((word) => room.slug.toLowerCase().includes(word));
+        });
+        const order = new Map(sections.map(([name], i) => [name, i]));
+        const grouped = new Map<string, Room[]>();
+        for (const room of shown) {
+            const name = splitRoomName(room.slug).section || UNFILED;
+            grouped.set(name, [...(grouped.get(name) ?? []), room]);
+        }
+        // a section reads like a contents page; loose diagrams stay newest first
+        for (const [name, list] of grouped) {
+            if (name !== UNFILED) list.sort((a, b) => a.slug.localeCompare(b.slug, undefined, { numeric: true }));
+        }
+        return [...grouped].sort(([a], [b]) => order.get(a)! - order.get(b)!);
+    }, [rooms, query, current, sections]);
 
     async function createRoom(e: FormEvent) {
         e.preventDefault();
-        const name = roomName.trim();
-        if (!name) return;
+        const title = roomName.trim();
+        if (!title) return;
         setError("");
         setCreating(true);
         try {
+            const name = joinRoomName(current && current !== UNFILED ? current : "", title);
             const res = await api.post<{ roomId: number }>("/room", { name });
             router.push(`/canvas/${res.data.roomId}`);
         } catch (err) {
-            setError(errorMessage(err, "Couldn't create that board. Try another name."));
+            setError(errorMessage(err, "Couldn't create that diagram. Try another name."));
             setCreating(false);
         }
     }
@@ -101,202 +195,171 @@ export function RoomList() {
         setRemoving(true);
         try {
             await api.delete(`/room/${room.id}`);
+            void dropCache(String(room.id));
             setRooms((prev) => prev.filter((r) => r.id !== room.id));
-            setConfirming(null);
         } catch (err) {
-            setError(errorMessage(err, "Couldn't remove that board."));
+            setError(errorMessage(err, "Couldn't remove that diagram."));
         } finally {
+            setConfirming(null);
             setRemoving(false);
         }
     }
 
+    const headerButton = "inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] text-chalk-300 transition-colors duration-150 hover:bg-ink-800 hover:text-chalk-100";
+    const sectionButton = (active: boolean) => cn(
+        "flex h-9 shrink-0 items-center justify-between gap-3 rounded-lg px-3 text-left text-[13px] text-chalk-300 transition-colors duration-150 hover:bg-ink-850 hover:text-chalk-100",
+        active && "bg-ink-800 text-chalk-100"
+    );
+    const confirmTitle = confirming && splitRoomName(confirming.slug).title;
+
     return (
         <TooltipProvider delayDuration={400}>
-            <div className="relative min-h-screen">
+            <div className="relative min-h-dvh"
+                onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+                onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) setImporting({ files: [...e.dataTransfer.files] }); }}>
+                <div className="lamp pointer-events-none absolute -top-64 left-1/2 h-[520px] w-[900px] max-w-full -translate-x-1/2" />
+                <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[480px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
 
-                <div className="relative mx-auto w-full max-w-4xl px-5 py-6 sm:px-8">
-                    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700/70 pb-6">
+                <div className="relative mx-auto w-full max-w-[1400px] px-5 sm:px-8">
+                    <header className="flex h-20 items-center justify-between gap-3">
                         <Wordmark />
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1">
+                            <button type="button" onClick={() => setImporting({})} className={headerButton}>
+                                <FileUp className="h-4 w-4" /> <span className="hidden sm:inline">Import</span>
+                            </button>
                             <ThemeControl />
-                            <button type="button" onClick={() => setPasswordOpen(true)} aria-label="Change password" title="Change password"
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chalk-500 hover:bg-ink-850 hover:text-chalk-100 sm:w-auto sm:gap-2 sm:px-3">
-                                <KeyRound className="h-4 w-4" />
-                                <span className="hidden text-[13px] sm:inline">Password</span>
-                            </button>
-                            <button
-                                type="button"
-                                aria-label="Sign out"
-                                onClick={signOut}
-                                className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] text-chalk-500 transition-colors duration-200 hover:bg-ink-850 hover:text-chalk-100"
-                            >
-                                <LogOut className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Sign out</span>
-                            </button>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <button type="button" aria-label="Account" className={cn(headerButton, "w-9 justify-center px-0 data-[state=open]:bg-ink-800")}>
+                                        <UserRound className="h-4 w-4" />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" sideOffset={6} className={menuClass}>
+                                    <DropdownMenuItem onSelect={() => setPasswordOpen(true)} className={itemClass}><KeyRound /> Change password</DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={signOut} className={itemClass}><LogOut /> Sign out</DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                         </div>
                     </header>
 
-                    <section className="rise mt-14">
-                        <h1 className="mt-3 font-display text-[1.75rem] font-semibold tracking-tight text-chalk-100 sm:text-3xl">
-                            Your boards
-                        </h1>
-
-                        <p className="mt-3 text-sm text-chalk-500">Pick up an idea, or make room for a new one.</p>
-
-                        <form onSubmit={createRoom} className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-                            <Input
-                                type="text"
-                                aria-label="Board name"
-                                placeholder="Name your new board"
-                                value={roomName}
-                                onChange={(e) => setRoomName(e.target.value)}
-                                minLength={3}
-                                maxLength={20}
-                            />
-                            <button
-                                type="submit"
-                                disabled={creating || roomName.trim().length < 3}
-                                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors duration-200 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {creating ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Plus className="h-4 w-4" />
-                                )}
-                                Create board
+                    <div className="mt-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                        <h1 className="font-display text-[1.75rem] font-semibold tracking-tight text-chalk-100 sm:text-3xl">Your diagrams</h1>
+                        <form onSubmit={createRoom} className="flex w-full gap-2 lg:max-w-md">
+                            <Input type="text" aria-label="Name for a new diagram"
+                                placeholder={current && current !== UNFILED ? `New diagram in ${current}` : "Name a new diagram"}
+                                value={roomName} onChange={(e) => setRoomName(e.target.value)} minLength={3} maxLength={75} />
+                            <button type="submit" disabled={creating || roomName.trim().length < 3}
+                                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
+                                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create
                             </button>
                         </form>
-                        <p className="mt-2 text-xs text-chalk-500">
-                            3–20 characters · names are unique
+                    </div>
+
+                    {error && (
+                        <p role="alert" className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-[13px] text-destructive">
+                            {error}
+                            {!rooms.length && <button type="button" onClick={() => { setLoading(true); void load(); }} className="shrink-0 underline underline-offset-4">Try again</button>}
                         </p>
+                    )}
 
-                        {error && (
-                            <p
-                                role="alert"
-                                className="mt-4 rounded-lg border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-[13px] text-destructive"
-                            >
-                                {error}
-                            </p>
-                        )}
-                    </section>
-
-                    <section className="mt-10 pb-16" aria-label="Boards you can open">
-                        {loading ? (
-                            <div className="flex items-center gap-3 rounded-lg border border-ink-800 px-4 py-6 text-[13px] text-chalk-500">
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                Loading your boards…
+                    <div className="mt-8 grid gap-6 pb-20 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+                        <aside className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto">
+                            <div className="relative mb-3">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-chalk-500" aria-hidden />
+                                <input ref={searchRef} type="search" aria-label="Search diagrams" placeholder="Search" value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
+                                    className="peer h-9 w-full rounded-lg border border-ink-700 bg-ink-900 pl-9 pr-8 text-[13px] text-chalk-100 outline-none transition-colors placeholder:text-chalk-500 focus:border-amber-400" />
+                                <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-ink-700 px-1.5 font-mono text-[10px] text-chalk-500 peer-focus:hidden lg:block">/</kbd>
                             </div>
-                        ) : rooms.length === 0 ? (
-                            <div className="flex flex-col items-center gap-3 rounded-lg border border-ink-700 px-6 py-14 text-center">
-                                <PenLine className="h-5 w-5 text-chalk-500" aria-hidden />
-                                <p className="max-w-xs text-[13px] leading-relaxed text-chalk-500">
-                                    Nothing here yet. Name a board above and it opens straight onto
-                                    a blank canvas.
-                                </p>
-                            </div>
-                        ) : (
-                            <ul className="divide-y divide-ink-700/70 border-y border-ink-700/70">
-                                {rooms.map((room) => (
-                                    <li
-                                        key={room.id}
-                                        className="group flex items-center gap-2 pr-2 transition-colors duration-200 hover:bg-ink-900"
-                                    >
-                                        <button
-                                            type="button"
-                                            onClick={() => router.push(`/canvas/${room.id}`)}
-                                            className="flex min-w-0 flex-1 items-center gap-3.5 rounded-lg px-4 py-3.5 text-left"
-                                        >
-                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850 font-mono text-[11px] text-chalk-500">
-                                                <PenLine className="h-4 w-4" aria-hidden />
-                                            </span>
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block truncate text-sm font-medium text-chalk-100">
-                                                    {room.slug}
-                                                </span>
-                                                <span className="mt-0.5 flex items-center gap-2 flex-wrap text-xs text-chalk-500">
-                                                    <Users className="h-3 w-3" aria-hidden />
-                                                    {plural(room.memberCount, "member", "members")}
-                                                    <span aria-hidden>·</span>
-                                                    {plural(room.shapeCount, "shape", "shapes")}
-                                                    {!room.isAdmin && (
-                                                        <>
-                                                            <span aria-hidden>·</span>
-                                                            <span className="text-amber-400">
-                                                                Shared with you
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                </span>
-                                            </span>
-                                            <ArrowRight className="h-4 w-4 shrink-0 text-chalk-500 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-chalk-100" />
+                            {sections.length > 0 && (
+                                <nav aria-label="Sections" className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+                                    <button type="button" aria-pressed={current === null} onClick={() => setSection(null)} className={sectionButton(current === null)}>
+                                        All diagrams <span className="font-mono text-[11px] tabular-nums text-chalk-500">{rooms.length}</span>
+                                    </button>
+                                    {sections.map(([name, count]) => (
+                                        <button key={name} type="button" aria-pressed={current === name} onClick={() => setSection(name)} className={sectionButton(current === name)}>
+                                            <span className="truncate">{name}</span> <span className="font-mono text-[11px] tabular-nums text-chalk-500">{count}</span>
                                         </button>
+                                    ))}
+                                </nav>
+                            )}
+                        </aside>
 
-                                        <div className="flex shrink-0 items-center gap-0.5">
-                                            {room.isAdmin && (
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setSharing(room)}
-                                                            aria-label={`Invite people to ${room.slug}`}
-                                                            className="flex h-8 w-8 items-center justify-center rounded-lg text-chalk-500 transition-colors duration-150 hover:bg-ink-800 hover:text-chalk-100"
-                                                        >
-                                                            <Share2 className="h-3.5 w-3.5" />
-                                                        </button>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent side="top">Invite people</TooltipContent>
-                                                </Tooltip>
+                        <main className="min-w-0">
+                            {loading ? (
+                                <div role="status">
+                                    <p className="mb-4 flex items-center gap-2.5 text-[13px] text-chalk-500">
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        {slow ? "Waking the server. This can take up to a minute after a quiet spell." : "Loading your diagrams"}
+                                    </p>
+                                    <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4" aria-hidden>
+                                        {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="aspect-[16/12.5] animate-pulse rounded-xl border border-ink-800 bg-ink-900" />)}
+                                    </div>
+                                </div>
+                            ) : rooms.length === 0 ? (
+                                <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-ink-700 px-6 py-20 text-center">
+                                    <h2 className="font-display text-lg font-semibold tracking-tight text-chalk-100">No diagrams yet</h2>
+                                    <p className="max-w-sm text-sm leading-relaxed text-chalk-300">Name one above to start drawing, or bring over the ones you already have in Excalidraw.</p>
+                                    <button type="button" onClick={() => setImporting({})}
+                                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-ink-700 bg-ink-900 px-4 text-[13px] text-chalk-100 transition-colors hover:border-ink-600 hover:bg-ink-850">
+                                        <FileUp className="h-4 w-4" /> Import drawings
+                                    </button>
+                                </div>
+                            ) : groups.length === 0 ? (
+                                <p role="status" className="py-16 text-center text-sm text-chalk-300">Nothing matches “{query}”{current && ` in ${current}`}.</p>
+                            ) : (
+                                <div className="flex flex-col gap-10">
+                                    {groups.map(([name, list]) => (
+                                        <section key={name} aria-label={name}>
+                                            {(sections.length > 1 || name !== UNFILED) && (
+                                                <h2 className="mb-3.5 flex items-baseline gap-2.5 font-display text-base font-semibold tracking-tight text-chalk-100">
+                                                    {name} <span className="font-mono text-[11px] font-normal tabular-nums text-chalk-500">{list.length}</span>
+                                                </h2>
                                             )}
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setConfirming(room)}
-                                                        aria-label={
-                                                            room.isAdmin
-                                                                ? `Delete ${room.slug}`
-                                                                : `Leave ${room.slug}`
-                                                        }
-                                                        className="flex h-8 w-8 items-center justify-center rounded-lg text-chalk-500 transition-colors duration-150 hover:bg-destructive/12 hover:text-destructive"
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
-                                                </TooltipTrigger>
-                                                <TooltipContent side="top">
-                                                    {room.isAdmin ? "Delete board" : "Leave board"}
-                                                </TooltipContent>
-                                            </Tooltip>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
+                                            <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
+                                                {list.map((room) => (
+                                                    <DiagramCard key={room.id} room={room} onRename={() => setRenaming(room)} onShare={() => setSharing(room)} onRemove={() => setConfirming(room)} />
+                                                ))}
+                                            </ul>
+                                        </section>
+                                    ))}
+                                </div>
+                            )}
+                        </main>
+                    </div>
                 </div>
 
                 {passwordOpen && <ChangePasswordDialog onClose={closePassword} />}
+                {importing && (
+                    <ImportDialog existing={rooms.map((room) => room.slug)} initial={importing.files} onClose={() => setImporting(null)} onDone={load} />
+                )}
+                {renaming && (
+                    <RenameDialog roomId={renaming.id} name={renaming.slug} sections={named} onClose={() => setRenaming(null)}
+                        onRenamed={(slug) => setRooms((prev) => prev.map((room) => (room.id === renaming.id ? { ...room, slug } : room)))} />
+                )}
                 <ShareDialog
                     open={sharing !== null}
                     onClose={() => setSharing(null)}
                     inviteCode={sharing?.inviteCode}
-                    roomName={sharing?.slug}
+                    roomName={sharing ? splitRoomName(sharing.slug).title : undefined}
                 />
 
                 <Modal
                     open={confirming !== null}
                     onClose={() => setConfirming(null)}
-                    title={confirming?.isAdmin ? `Delete ${confirming.slug}?` : `Leave ${confirming?.slug}?`}
+                    title={confirming?.isAdmin ? `Delete ${confirmTitle}?` : `Leave ${confirmTitle}?`}
                     description={
                         confirming?.isAdmin
-                            ? "The board and everything drawn on it is deleted for everyone. This can't be undone."
-                            : "The board stays for everyone else. You'll need a new invite link to come back."
+                            ? "The diagram and everything drawn on it is deleted for everyone. This can't be undone."
+                            : "The diagram stays for everyone else. You'll need a new invite link to come back."
                     }
                 >
                     <div className="flex justify-end gap-2">
                         <button
                             type="button"
                             onClick={() => setConfirming(null)}
-                            className="inline-flex h-10 items-center rounded-lg px-4 text-[13px] text-chalk-300 transition-colors hover:bg-ink-800 hover:text-chalk-100"
+                            className="inline-flex h-10 items-center rounded-xl px-4 text-[13px] text-chalk-300 transition-colors hover:bg-ink-800 hover:text-chalk-100"
                         >
                             Cancel
                         </button>
@@ -304,10 +367,10 @@ export function RoomList() {
                             type="button"
                             disabled={removing}
                             onClick={() => confirming && removeRoom(confirming)}
-                            className="inline-flex h-10 items-center gap-2 rounded-lg bg-destructive text-destructive-foreground px-4 text-[13px] font-medium transition-colors hover:opacity-90 disabled:opacity-60"
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-destructive px-4 text-[13px] font-medium text-destructive-foreground transition-colors hover:opacity-90 disabled:opacity-60"
                         >
                             {removing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                            {confirming?.isAdmin ? "Delete board" : "Leave board"}
+                            {confirming?.isAdmin ? "Delete" : "Leave"}
                         </button>
                     </div>
                 </Modal>

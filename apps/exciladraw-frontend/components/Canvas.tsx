@@ -1,15 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Share2, LayoutTemplate, X } from "lucide-react";
+import { CloudOff, LayoutTemplate, Share2 } from "lucide-react";
+import { toast } from "sonner";
+import { splitRoomName } from "@repo/common/types";
 import { Board, type Peer, type Tool, type TextEditRequest } from "@/draw/Board";
-import { DEFAULT_STYLE, MAX_ZOOM, MIN_ZOOM, type Shape } from "@/draw/types";
+import type { BoardConnection } from "@/draw/connection";
+import { clearCache } from "@/draw/cache";
+import { DEFAULT_STYLE, DEFAULT_TOOL_OPTIONS, NEW_SHAPE_STYLE, type Shape, type ShapeStyle, type ToolOptions } from "@/draw/types";
+import { MAX_DOCUMENT_BYTES, parseDocument } from "@/draw/document";
+import type { BoardTemplate } from "@/draw/templates";
 import { clearToken } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
 import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Toolbar } from "./canvas/Toolbar";
-import { StylePanel, type PanelState } from "./canvas/StylePanel";
-import { ViewControls } from "./canvas/ViewControls";
+import { StylePanel, type PanelScope } from "./canvas/StylePanel";
+import { ViewControls, createZoomStore } from "./canvas/ViewControls";
 import { Presence } from "./canvas/Presence";
 import { BoardMenu } from "./canvas/BoardMenu";
 import { ShareDialog } from "./canvas/ShareDialog";
@@ -17,11 +24,10 @@ import { ShortcutsDialog } from "./canvas/ShortcutsDialog";
 import { TextEditor } from "./canvas/TextEditor";
 import { TemplateDialog } from "./canvas/TemplateDialog";
 import { ArrangePanel } from "./canvas/ArrangePanel";
-import { MAX_DOCUMENT_BYTES, parseDocument } from "@/draw/document";
-import type { BoardTemplate } from "@/draw/templates";
-
-import { useTheme } from "@/lib/theme";
+import { ExportDialog, download } from "./canvas/ExportDialog";
+import { RenameDialog } from "./RenameDialog";
 import { ThemeControl } from "./ThemeControl";
+import type { RoomInfo } from "./RoomCanvas";
 
 export type { Tool };
 
@@ -38,139 +44,178 @@ const KEY_TO_TOOL: Record<string, Tool> = {
     e: "eraser", "0": "eraser",
 };
 
-const CURSOR_FOR_TOOL: Partial<Record<Tool, string>> = {
-    select: "default",
-    hand: "grab",
-    text: "text",
-    eraser: "cell",
+const SCOPES: Partial<Record<Tool, PanelScope>> = {
+    rect: { boxes: true, lines: false, arrows: false, text: false, strokes: false },
+    diamond: { boxes: true, lines: false, arrows: false, text: false, strokes: false },
+    ellipse: { boxes: true, lines: false, arrows: false, text: false, strokes: false },
+    arrow: { boxes: false, lines: true, arrows: true, text: false, strokes: false },
+    line: { boxes: false, lines: true, arrows: false, text: false, strokes: false },
+    pencil: { boxes: false, lines: false, arrows: false, text: false, strokes: true },
+    text: { boxes: false, lines: false, arrows: false, text: true, strokes: false },
 };
 
-/** The panel is only useful for tools that produce something styled. */
-const TOOLS_WITH_STYLE: Tool[] = ["rect", "diamond", "ellipse", "arrow", "line", "pencil", "text"];
+/** The pen you left with is the pen you pick up again next time. */
+const PEN_KEY = "exciladraw-pen";
+type Pen = { style: ShapeStyle; options: ToolOptions; grid: boolean };
 
-export function Canvas({
-    roomId,
-    socket,
-    roomName,
-    inviteCode,
-}: {
+function readPen(): Pen {
+    const fresh = { style: NEW_SHAPE_STYLE, options: DEFAULT_TOOL_OPTIONS, grid: true };
+    try {
+        const saved = JSON.parse(localStorage.getItem(PEN_KEY) ?? "{}") as Partial<Pen>;
+        return {
+            style: { ...fresh.style, ...saved.style, paperInk: undefined },
+            options: { ...fresh.options, ...saved.options },
+            grid: saved.grid ?? true,
+        };
+    } catch {
+        return fresh;
+    }
+}
+
+function subscribeTo(socket: BoardConnection) {
+    return (listener: () => void) => {
+        socket.addEventListener("state", listener);
+        return () => socket.removeEventListener("state", listener);
+    };
+}
+
+/** Says nothing while all is well, and what is happening when it is not. */
+function ConnectionNote({ socket }: { socket: BoardConnection }) {
+    const subscribe = useMemo(() => subscribeTo(socket), [socket]);
+    const status = useSyncExternalStore(subscribe, () => `${socket.state}:${socket.pending}`, () => "live:0");
+    const [state, pending] = status.split(":");
+
+    useEffect(() => {
+        if (pending === "0") return;
+        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [pending]);
+
+    if (state === "live" || (state === "connecting" && pending === "0")) return null;
+    return (
+        <div role="status" className="panel pointer-events-auto flex h-9 items-center gap-2 rounded-xl px-3 text-xs text-chalk-300">
+            <CloudOff className="h-3.5 w-3.5 text-amber-400" aria-hidden />
+            <span className="hidden sm:inline">
+                {state === "denied" ? "You can't edit this board"
+                    : pending === "0" ? "Reconnecting…"
+                        : `${state === "connecting" ? "Connecting" : "Offline"}, ${pending} ${pending === "1" ? "change" : "changes"} waiting`}
+            </span>
+        </div>
+    );
+}
+
+export function Canvas({ roomId, socket, room, onRenamed }: {
     roomId: string;
-    socket: WebSocket;
-    roomName?: string;
-    inviteCode?: string;
+    socket: BoardConnection;
+    room: RoomInfo | null;
+    onRenamed: (name: string) => void;
 }) {
     const router = useRouter();
     const { theme } = useTheme();
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const boardRef = useRef<Board | null>(null);
     const importRef = useRef<HTMLInputElement>(null);
+    const [board, setBoard] = useState<Board | null>(null);
+    const [zoomStore] = useState(createZoomStore);
 
     const [selectedTool, setSelectedTool] = useState<Tool>("select");
-    const [zoom, setZoom] = useState(1);
+    const [locked, setLocked] = useState(false);
+    const lockedRef = useRef(false);
     const [selection, setSelection] = useState<Shape[]>([]);
     const [history, setHistory] = useState({ canUndo: false, canRedo: false });
     const [peers, setPeers] = useState<Peer[]>([]);
     const [textEdit, setTextEdit] = useState<TextEditRequest | null>(null);
-    const [style, setStyle] = useState<PanelState>({ ...DEFAULT_STYLE });
-    const [shareOpen, setShareOpen] = useState(false);
-    const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    const [pen, setPen] = useState<Pen>({ style: NEW_SHAPE_STYLE, options: DEFAULT_TOOL_OPTIONS, grid: true });
     const [shapeCount, setShapeCount] = useState(0);
-    const [templatesOpen, setTemplatesOpen] = useState(false);
     const [ready, setReady] = useState(false);
-    const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
-    const [importing, setImporting] = useState(false);
-    const closeTemplates = useCallback(() => setTemplatesOpen(false), []);
+    const [dialog, setDialog] = useState<"share" | "shortcuts" | "templates" | "export" | "rename" | null>(null);
+    const closeDialog = useCallback(() => setDialog(null), []);
+
+    const name = room ? splitRoomName(room.slug) : null;
+
+    useEffect(() => {
+        if (name) document.title = `${name.title} · Exciladraw`;
+    }, [name]);
+
+    useEffect(() => { lockedRef.current = locked; }, [locked]);
 
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
 
-        const board = new Board(canvas, roomId, socket, {
-            onCameraChange: (camera) => setZoom(camera.zoom),
+        const next = new Board(canvas, roomId, socket, {
+            onCameraChange: (camera) => zoomStore.set(camera.zoom),
             onSelectionChange: setSelection,
             onHistoryChange: setHistory,
             onPeersChange: setPeers,
             onShapeCountChange: setShapeCount,
             onTextEdit: setTextEdit,
-            onNotice: (message, error) => setNotice({ message, error }),
+            onNotice: (message, error) => (error ? toast.error(message) : toast(message)),
             onLoad: (error) => {
                 setReady(!error);
-                if (error) setNotice({ message: error, error: true });
+                if (error) toast.error(error, { duration: Infinity });
             },
             // a shape tool is a one-shot: after drawing, you almost always want
             // to grab what you just made rather than draw a second one
-            onToolFinished: () => setSelectedTool("select"),
+            onToolFinished: () => { if (!lockedRef.current) setSelectedTool("select"); },
         });
-        boardRef.current = board;
+        const saved = readPen();
+        next.setStyle(saved.style);
+        next.setOptions(saved.options);
+        next.setGrid(saved.grid);
+        setPen(saved);
+        setBoard(next);
 
-        const resize = () => {
-            board.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
-        };
+        const resize = () => next.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
         resize();
         window.addEventListener("resize", resize);
 
         return () => {
             window.removeEventListener("resize", resize);
-            board.destroy();
-            boardRef.current = null;
+            next.destroy();
+            setBoard(null);
         };
-    }, [roomId, socket]);
+    }, [roomId, socket, zoomStore]);
 
-    useEffect(() => {
-        boardRef.current?.setTool(selectedTool);
-    }, [selectedTool]);
+    useEffect(() => { board?.setTool(selectedTool); }, [board, selectedTool]);
+    useEffect(() => { board?.setTheme(theme); }, [board, theme]);
 
-    useEffect(() => {
-        boardRef.current?.setTheme(theme);
-    }, [theme, roomId, socket]);
-
-    const updateStyle = useCallback((patch: Partial<PanelState>) => {
-        setStyle((prev) => ({ ...prev, ...patch }));
-        boardRef.current?.setStyle(patch);
-    }, []);
+    const changePen = useCallback((patch: { style?: Partial<ShapeStyle>; options?: Partial<ToolOptions>; grid?: boolean }) => {
+        if (patch.style) board?.setStyle(patch.style);
+        if (patch.options) board?.setOptions(patch.options);
+        if (patch.grid !== undefined) board?.setGrid(patch.grid);
+        setPen((prev) => {
+            const next = {
+                style: { ...prev.style, ...patch.style },
+                options: { ...prev.options, ...patch.options },
+                grid: patch.grid ?? prev.grid,
+            };
+            try { localStorage.setItem(PEN_KEY, JSON.stringify(next)); } catch { /* the pen just resets next visit */ }
+            return next;
+        });
+    }, [board]);
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement | null;
-            if (target?.closest('[role="dialog"], [role="menu"], button, select, a')) return;
-            if (
-                target &&
-                (target.tagName === "INPUT" ||
-                    target.tagName === "TEXTAREA" ||
-                    target.isContentEditable)
-            ) {
-                return;
-            }
-
-            const board = boardRef.current;
+            if (target?.closest?.('[role="dialog"], [role="menu"], select, input, textarea') || target?.isContentEditable) return;
             if (!board) return;
 
+            const run = (action: () => void) => { e.preventDefault(); action(); };
             if (e.ctrlKey || e.metaKey) {
-                if (e.key === "=" || e.key === "+") {
-                    e.preventDefault();
-                    board.setZoom(board.getCamera().zoom * 1.2);
-                } else if (e.key === "-") {
-                    e.preventDefault();
-                    board.setZoom(board.getCamera().zoom / 1.2);
-                } else if (e.key === "0") {
-                    e.preventDefault();
-                    board.setZoom(1);
-                }
+                if (e.key === "=" || e.key === "+") run(() => board.setZoom(board.getCamera().zoom * 1.2));
+                else if (e.key === "-") run(() => board.setZoom(board.getCamera().zoom / 1.2));
+                else if (e.key === "0") run(() => board.setZoom(1));
+                else if (e.key === "'") run(() => changePen({ grid: !pen.grid }));
+                else if (e.shiftKey && e.key.toLowerCase() === "e") run(() => setDialog("export"));
                 return;
             }
             if (e.altKey) return;
-
-            if (e.shiftKey && e.key === "!") {
-                e.preventDefault();
-                board.zoomToFit();
-                return;
-            }
-            if (e.key === "?") {
-                e.preventDefault();
-                setShortcutsOpen(true);
-                return;
-            }
+            if (e.shiftKey && e.code === "Digit1") return run(() => board.zoomToFit());
+            if (e.key === "?") return run(() => setDialog("shortcuts"));
             if (e.shiftKey) return;
+            if (e.key.toLowerCase() === "q") return setLocked((on) => !on);
+            if (e.key === "Escape") return setSelectedTool("select");
 
             const tool = KEY_TO_TOOL[e.key.toLowerCase()];
             if (tool) setSelectedTool(tool);
@@ -178,113 +223,113 @@ export function Canvas({
 
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, []);
+    }, [board, changePen, pen.grid]);
 
-    async function exportPng() {
-        const blob = await boardRef.current?.toPng();
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${(roomName || `board-${roomId}`).replace(/[^\w-]+/g, "-")}.png`;
-        link.click();
-        URL.revokeObjectURL(url);
-    }
+    const fileName = (name?.title || `board-${roomId}`).replace(/[^\p{L}\p{N}-]+/gu, "-");
 
     function saveBoard(selectionOnly = false) {
         try {
-            const text = boardRef.current?.toDocument(selectionOnly);
-            if (!text) return;
-            const blob = new Blob([text], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `${(roomName || `board-${roomId}`).replace(/[^\w-]+/g, "-")}${selectionOnly ? "-selection" : ""}.exciladraw.json`;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            const text = board?.toDocument(selectionOnly);
+            if (text) download(new Blob([text], { type: "application/json" }), `${fileName}${selectionOnly ? "-selection" : ""}.exciladraw.json`);
         } catch (error) {
-            setNotice({ message: error instanceof Error ? error.message : "Could not save this board.", error: true });
+            toast.error(error instanceof Error ? error.message : "Could not save this board.");
         }
     }
 
-    function exportSvg(selectionOnly = false) {
-        try {
-            const svg = boardRef.current?.toSvg(selectionOnly);
-            if (!svg) return;
-            const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `${(roomName || `board-${roomId}`).replace(/[^\w-]+/g, "-")}${selectionOnly ? "-selection" : ""}.svg`;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (error) {
-            setNotice({ message: error instanceof Error ? error.message : "Could not export this SVG.", error: true });
-        }
-    }
-
-    async function importBoard(file: File) {
-        const board = boardRef.current;
+    async function openFile(file: File) {
         if (!board) return;
-        setImporting(true);
         try {
-            if (file.size > MAX_DOCUMENT_BYTES) throw new Error("This file is too large. Choose a board file under 5 MB.");
+            if (file.size > MAX_DOCUMENT_BYTES) throw new Error("This file is too large. Choose a drawing under 5 MB.");
             const shapes = parseDocument(await file.text());
-            if (boardRef.current !== board) return;
             board.insertShapes(shapes);
             setSelectedTool("select");
-            setNotice({ message: `Inserted ${shapes.length} shapes. Your existing work is unchanged. Undo removes this insert.`, error: false });
+            toast(`Added ${shapes.length} shapes. Undo removes them again.`);
         } catch (error) {
-            setNotice({ message: error instanceof Error ? error.message : "Could not read this file.", error: true });
-        } finally {
-            setImporting(false);
+            toast.error(error instanceof Error ? error.message : "Could not read this file.");
         }
     }
 
     function insertTemplate(template: BoardTemplate) {
         try {
-            boardRef.current?.insertShapes(template.shapes);
+            board?.insertShapes(template.shapes);
             setSelectedTool("select");
-            setTemplatesOpen(false);
-            setNotice({ message: `${template.name} inserted. Double-click a label to edit it. Undo removes this insert.`, error: false });
+            toast(`${template.name} added. Double-click a label to edit it.`);
         } catch (error) {
-            setNotice({ message: error instanceof Error ? error.message : "Could not insert this template.", error: true });
-            setTemplatesOpen(false);
+            toast.error(error instanceof Error ? error.message : "Could not add this template.");
         }
+        setDialog(null);
     }
 
     function signOut() {
+        void clearCache();
         clearToken();
         router.push("/signin");
     }
 
-    const showStylePanel = TOOLS_WITH_STYLE.includes(selectedTool) || selection.length > 0;
+    // with something selected the panel shows that shape's own settings, and
+    // otherwise what the next one will be drawn with
+    const scope = useMemo<PanelScope | null>(() => {
+        if (!selection.length) return SCOPES[selectedTool] ?? null;
+        const has = (...types: Shape["type"][]) => selection.some((shape) => types.includes(shape.type));
+        return { boxes: has("rect", "diamond", "circle"), lines: has("line", "arrow"), arrows: has("arrow"), text: has("text"), strokes: has("pencil") };
+    }, [selection, selectedTool]);
+
+    const shown = useMemo(() => {
+        const [first] = selection;
+        if (!first) return pen;
+        const text = selection.find((shape) => shape.type === "text");
+        const arrow = selection.find((shape) => shape.type === "arrow");
+        return {
+            style: { ...DEFAULT_STYLE, ...first.style },
+            options: {
+                ...pen.options,
+                ...(text?.type === "text" && { font: text.font ?? "sans", fontSize: text.fontSize, align: text.align ?? "left" }),
+                ...(arrow?.type === "arrow" && { startHead: arrow.startHead ?? "none", endHead: arrow.endHead ?? "arrow" }),
+            },
+        };
+    }, [selection, pen]);
+
+    const selectedCount = selection.filter((s) => !(s.type === "text" && s.containerId && selection.some((o) => o.id === s.containerId))).length;
 
     return (
         <TooltipProvider delayDuration={400}>
-            <div className="relative h-screen w-screen overflow-hidden bg-board">
+            <div
+                className="relative h-dvh w-screen overflow-hidden bg-board"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    const file = e.dataTransfer.files[0];
+                    if (file) void openFile(file);
+                }}
+            >
                 <canvas
                     ref={canvasRef}
-                    aria-label={roomName ? `Drawing board: ${roomName}` : "Drawing board"}
+                    aria-label={name ? `Drawing board: ${name.title}` : "Drawing board"}
                     className="block touch-none"
-                    style={{ cursor: CURSOR_FOR_TOOL[selectedTool] ?? "crosshair" }}
                 />
-                <input ref={importRef} type="file" accept=".json,.exciladraw" className="hidden" aria-label="Import board file"
+                <input ref={importRef} type="file" accept=".json,.exciladraw,.excalidraw" className="hidden" aria-label="Open a drawing"
                     onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
-                        if (file) void importBoard(file);
+                        if (file) void openFile(file);
                     }} />
+
+                {!ready && shapeCount === 0 && (
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3.5" role="status">
+                        <span className="h-7 w-7 animate-spin rounded-full border-2 border-ink-700 border-t-amber-400" aria-hidden />
+                        <p className="text-[13px] text-chalk-500">Opening the board</p>
+                    </div>
+                )}
 
                 {ready && shapeCount === 0 && selectedTool === "select" && !textEdit && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
                         <div className="max-w-sm text-center">
-                            <h1 className="font-display text-xl font-medium text-chalk-100">A little room to think.</h1>
-                            <p className="mt-2 text-sm leading-relaxed text-chalk-300">Pick a tool above, or give your board a head start with a template.</p>
-                            <button type="button" onClick={() => setTemplatesOpen(true)}
-                                className="pointer-events-auto mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
-                                <LayoutTemplate className="h-4 w-4" /> Browse templates
+                            <h1 className="font-display text-xl font-semibold tracking-tight text-chalk-100">Nothing drawn yet</h1>
+                            <p className="mt-2 text-sm leading-relaxed text-chalk-300">Pick a tool above, paste from Excalidraw, or drop a drawing here.</p>
+                            <button type="button" onClick={() => setDialog("templates")}
+                                className="pointer-events-auto mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover">
+                                <LayoutTemplate className="h-4 w-4" /> Start from a template
                             </button>
-                            <p className="mt-3 text-xs text-chalk-500">Flowcharts, project boards, architecture & workshops</p>
                         </div>
                     </div>
                 )}
@@ -293,57 +338,57 @@ export function Canvas({
                     <TextEditor
                         request={textEdit}
                         onCommit={(value) => {
-                            const board = boardRef.current;
-                            if (board) {
-                                board.commitText(
-                                    textEdit.shapeId,
-                                    value,
-                                    board.worldAt({ x: textEdit.left, y: textEdit.top }),
-                                    board.fontSizeFor(textEdit.fontSize)
-                                );
-                            }
-                            setTextEdit(null);
-                            setSelectedTool("select");
+                            board?.commitText(value);
+                            if (!locked) setSelectedTool("select");
                         }}
                         onCancel={() => {
-                            setTextEdit(null);
-                            setSelectedTool("select");
+                            board?.cancelText();
+                            if (!locked) setSelectedTool("select");
                         }}
                     />
                 )}
 
                 {/* Top row: board controls left, tools centred, the room right. */}
                 <div className="pointer-events-none fixed inset-x-3 top-3 flex items-start justify-between gap-3 sm:inset-x-4 sm:top-4">
-                    <BoardMenu
-                        onExport={exportPng}
-                        onExportSvg={() => exportSvg()}
-                        onExportSelectionSvg={() => exportSvg(true)}
-                        onTemplates={() => setTemplatesOpen(true)}
-                        onImport={() => importRef.current?.click()}
-                        onSave={() => saveBoard()}
-                        onSaveSelection={() => saveBoard(true)}
-                        canSaveSelection={selection.length > 0}
-                        ready={ready && !importing}
-                        onClearBoard={() => boardRef.current?.clearBoard()}
-                        onShowShortcuts={() => setShortcutsOpen(true)}
-                        onSignOut={signOut}
-                        canClear={shapeCount > 0}
-                    />
+                    <div className="flex min-w-0 items-center gap-2">
+                        <BoardMenu
+                            onExport={() => setDialog("export")}
+                            onRename={room?.isAdmin ? () => setDialog("rename") : undefined}
+                            onToggleGrid={() => changePen({ grid: !pen.grid })}
+                            gridVisible={pen.grid}
+                            onTemplates={() => setDialog("templates")}
+                            onImport={() => importRef.current?.click()}
+                            onSave={() => saveBoard()}
+                            onSaveSelection={() => saveBoard(true)}
+                            canSaveSelection={selection.length > 0}
+                            ready={ready}
+                            onClearBoard={() => board?.clearBoard()}
+                            onShowShortcuts={() => setDialog("shortcuts")}
+                            onSignOut={signOut}
+                            canClear={shapeCount > 0}
+                        />
+                        {name && (
+                            <p className="hidden max-w-[16vw] truncate px-1 text-[13px] text-chalk-100 xl:block" title={room!.slug}>
+                                {name.section && <span className="text-chalk-500">{name.section} / </span>}{name.title}
+                            </p>
+                        )}
+                    </div>
 
                     <div className="absolute left-1/2 top-12 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 overflow-x-auto lg:top-0 lg:max-w-none">
-                        <Toolbar selectedTool={selectedTool} setSelectedTool={setSelectedTool} />
+                        <Toolbar selectedTool={selectedTool} setSelectedTool={setSelectedTool} locked={locked} setLocked={setLocked} />
                     </div>
 
                     <div className="flex items-center gap-2">
+                        <ConnectionNote socket={socket} />
                         <Presence peers={peers} />
-                        <ThemeControl />
+                        <ThemeControl className="panel" />
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <button
                                     type="button"
                                     aria-label="Share board"
-                                    onClick={() => setShareOpen(true)}
-                                    className="pointer-events-auto inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover"
+                                    onClick={() => setDialog("share")}
+                                    className="pointer-events-auto inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-hover"
                                 >
                                     <Share2 className="h-3.5 w-3.5" />
                                     <span className="hidden sm:inline">Share</span>
@@ -356,26 +401,38 @@ export function Canvas({
 
                 {/* The style panel sits under the board controls, out of the way
                     of the drawing area but always reachable. */}
-                {showStylePanel && (
-                    <div className="pointer-events-none fixed left-3 top-28 max-h-[calc(100dvh-12rem)] overflow-y-auto sm:left-4 lg:top-[4.25rem] sm:max-h-[calc(100dvh-9rem)]">
+                {scope && !textEdit && (
+                    <div className="fixed left-3 top-28 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl sm:left-4 lg:top-[4.25rem] lg:max-h-[calc(100dvh-8.5rem)]">
                         <StylePanel
-                            state={style}
-                            setState={updateStyle}
-                            editingCount={selection.length}
+                            style={shown.style}
+                            options={shown.options}
+                            scope={scope}
+                            setStyle={(style) => changePen({ style })}
+                            setOptions={(options) => changePen({ options })}
+                            editingCount={selectedCount}
+                            grouped={selection.some((shape) => shape.groups?.length)}
+                            actions={{
+                                toFront: () => board?.moveLayer("front"),
+                                toBack: () => board?.moveLayer("back"),
+                                duplicate: () => board?.duplicateSelection(),
+                                remove: () => board?.deleteSelection(),
+                                group: () => board?.group(),
+                                ungroup: () => board?.ungroup(),
+                            }}
                         />
-                        {selection.length >= 2 && <ArrangePanel count={selection.length} onArrange={(action) => boardRef.current?.arrangeSelection(action)} />}
+                        {selectedCount >= 2 && <ArrangePanel count={selectedCount} onArrange={(action) => board?.arrangeSelection(action)} />}
                     </div>
                 )}
 
                 <div className="pointer-events-none fixed bottom-3 left-3 sm:bottom-4 sm:left-4">
                     <ViewControls
-                        zoom={zoom}
-                        onZoomIn={() => boardRef.current?.setZoom(zoom * 1.2)}
-                        onZoomOut={() => boardRef.current?.setZoom(zoom / 1.2)}
-                        onZoomReset={() => boardRef.current?.setZoom(1)}
-                        onZoomToFit={() => boardRef.current?.zoomToFit()}
-                        onUndo={() => boardRef.current?.undo()}
-                        onRedo={() => boardRef.current?.redo()}
+                        store={zoomStore}
+                        onZoomIn={() => board?.setZoom(board.getCamera().zoom * 1.2)}
+                        onZoomOut={() => board?.setZoom(board.getCamera().zoom / 1.2)}
+                        onZoomReset={() => board?.setZoom(1)}
+                        onZoomToFit={() => board?.zoomToFit()}
+                        onUndo={() => board?.undo()}
+                        onRedo={() => board?.redo()}
                         canUndo={history.canUndo}
                         canRedo={history.canRedo}
                     />
@@ -383,29 +440,22 @@ export function Canvas({
 
                 <button
                     type="button"
-                    onClick={() => setShortcutsOpen(true)}
+                    onClick={() => setDialog("shortcuts")}
                     className="panel fixed bottom-3 right-3 hidden h-8 items-center rounded-xl px-3 font-mono text-[11px] text-chalk-500 transition-colors duration-150 hover:text-chalk-100 sm:bottom-4 sm:right-4 sm:flex"
                 >
                     ? shortcuts
                 </button>
 
-                <ShareDialog
-                    open={shareOpen}
-                    onClose={() => setShareOpen(false)}
-                    inviteCode={inviteCode}
-                    roomName={roomName}
-                />
-                <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-                <TemplateDialog open={templatesOpen} onClose={closeTemplates} onInsert={insertTemplate} />
-                {(notice || importing) && (
-                    <div className="panel fixed bottom-16 left-1/2 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-start gap-3 rounded-xl p-3 text-[13px] leading-relaxed text-chalk-100">
-                        <p role={notice?.error ? "alert" : "status"} className="flex-1">{importing ? "Reading board file…" : notice?.message}</p>
-                        {!importing && <button type="button" aria-label="Dismiss message" onClick={() => setNotice(null)} className="rounded p-1 text-chalk-300 hover:text-chalk-100"><X className="h-4 w-4" /></button>}
-                    </div>
+                <ShareDialog open={dialog === "share"} onClose={closeDialog} inviteCode={room?.inviteCode} roomName={name?.title} />
+                <ShortcutsDialog open={dialog === "shortcuts"} onClose={closeDialog} />
+                <TemplateDialog open={dialog === "templates"} onClose={closeDialog} onInsert={insertTemplate} />
+                {dialog === "export" && board && (
+                    <ExportDialog board={board} name={name?.title ?? fileName} hasSelection={selection.length > 0} onClose={closeDialog} />
+                )}
+                {dialog === "rename" && room && (
+                    <RenameDialog roomId={room.id} name={room.slug} sections={name?.section ? [name.section] : []} onClose={closeDialog} onRenamed={onRenamed} />
                 )}
             </div>
         </TooltipProvider>
     );
 }
-
-export { MAX_ZOOM, MIN_ZOOM };

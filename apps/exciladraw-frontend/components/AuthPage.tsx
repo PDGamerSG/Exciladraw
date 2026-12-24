@@ -7,9 +7,8 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { api, errorMessage, setToken } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ThemeControl } from "@/components/ThemeControl";
+import { WakeServers } from "@/components/WakeServers";
 import { Wordmark } from "@/components/Wordmark";
-import { AuthSketchbook } from "@/components/AuthSketchbook";
 
 /** Only same-origin paths are followed, so ?next= cannot bounce you offsite. */
 function safeNext(next: string | null) {
@@ -57,129 +56,121 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
     const passwordHint = isSignin ? undefined : "At least 6 characters.";
 
     return (
-        <main className="relative isolate flex min-h-svh flex-col bg-ink-950">
-            <div aria-hidden className="grid-paper pointer-events-none absolute inset-0 opacity-70" />
-            <header className="relative z-10 mx-auto flex w-full max-w-[1600px] items-center justify-between px-5 py-5 sm:px-9 lg:px-14 lg:py-7">
-                <Link href="/" className="inline-flex min-h-10 items-center gap-2 rounded px-2 text-sm text-chalk-300 transition-colors hover:bg-ink-800">
-                    <ArrowLeft className="h-4 w-4" aria-hidden /> Back to home
-                </Link>
-                <ThemeControl />
-            </header>
+        <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden px-5 py-16">
+            <WakeServers />
+            <div className="lamp pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[760px] -translate-x-1/2" />
+            <div className="grid-paper pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
 
-            <div className="relative z-10 mx-auto grid w-full max-w-[1600px] flex-1 gap-8 px-5 pb-10 pt-5 sm:px-9 lg:grid-cols-[1fr_440px] lg:items-center lg:gap-16 lg:px-14 lg:pb-16 lg:pt-7 xl:grid-cols-[1fr_460px]">
-                <section aria-label="A shared drawing space" className="min-w-0 py-1 text-chalk-100 lg:py-8">
-                    <p className="max-w-xl text-[clamp(2.1rem,4.6vw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.045em]">
-                        Every idea starts<br />with <span className="text-amber-400">a sketch.</span>
-                    </p>
-                    <p className="mt-5 max-w-sm text-sm leading-relaxed text-chalk-300 sm:text-base">A few shapes. A connecting line. That moment when everyone sees what you mean.</p>
-                    <div className="mt-8 hidden sm:block"><AuthSketchbook /></div>
-                </section>
-                <div className="auth-form relative mx-auto w-full max-w-[460px] rounded-xl border border-ink-700 px-6 py-8 sm:px-9 sm:py-10">
-                    <div className="mb-7 flex flex-col items-start gap-7">
-                        <Wordmark />
-                        <div>
-                            <h1 className="font-display text-[1.75rem] font-semibold tracking-tight text-chalk-100">
-                                {isSignin ? "Welcome back" : "Create your account"}
-                            </h1>
-                            <p className="mt-2 text-sm text-chalk-500">
-                                {isSignin
-                                    ? "Sign in to pick up where your team left off."
-                                    : "A place to draw, think, and work together."}
-                            </p>
+            <Link
+                href="/"
+                className="absolute left-4 top-4 inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] text-chalk-500 transition-colors duration-200 hover:bg-ink-850 hover:text-chalk-100 sm:left-6 sm:top-6"
+            >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to home
+            </Link>
+
+            <div className="rise relative w-full max-w-[380px]">
+                <div className="mb-8 flex flex-col items-center gap-5 text-center">
+                    <Wordmark />
+                    <div>
+                        <h1 className="font-display text-[1.75rem] font-semibold tracking-tight text-chalk-100">
+                            {isSignin ? "Welcome back" : "Create your account"}
+                        </h1>
+                        <p className="mt-2 text-sm text-chalk-500">
+                            {isSignin
+                                ? "Sign in to pick up where your team left off."
+                                : "Your first board is about thirty seconds away."}
+                        </p>
+                    </div>
+                </div>
+
+                <form
+                    onSubmit={handleSubmit}
+                    className="panel flex flex-col gap-4 rounded-2xl p-6"
+                    noValidate
+                >
+                    {!isSignin && (
+                        <div className="flex flex-col gap-2">
+                            <Label htmlFor="name" className="eyebrow">Name</Label>
+                            <Input
+                                id="name"
+                                name="name"
+                                type="text"
+                                autoComplete="name"
+                                placeholder="Ada Lovelace"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                required
+                            />
                         </div>
+                    )}
+
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="email" className="eyebrow">Email</Label>
+                        <Input
+                            id="email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            placeholder="you@example.com"
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value)}
+                            required
+                        />
                     </div>
 
-                    <form
-                        onSubmit={handleSubmit}
-                        className="flex flex-col gap-5"
-                        noValidate
-                    >
-                        {!isSignin && (
-                            <div className="flex flex-col gap-2">
-                                <Label htmlFor="name" className="eyebrow">Name</Label>
-                                <Input
-                                    id="name"
-                                    name="name"
-                                    type="text"
-                                    autoComplete="name"
-                                    placeholder="Ada Lovelace"
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    required
-                                />
-                            </div>
-                        )}
-
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="email" className="eyebrow">Email</Label>
-                            <Input
-                                id="email"
-                                name="email"
-                                type="email"
-                                autoComplete="email"
-                                placeholder="you@example.com"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                required
-                            />
-                        </div>
-
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="password" className="eyebrow">Password</Label>
-                            <Input
-                                id="password"
-                                name="password"
-                                type="password"
-                                autoComplete={isSignin ? "current-password" : "new-password"}
-                                placeholder="••••••••"
-                                minLength={isSignin ? undefined : 6}
-                                aria-describedby={passwordHint ? "password-hint" : undefined}
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                            />
-                            {passwordHint && (
-                                <p id="password-hint" className="text-xs text-chalk-500">
-                                    {passwordHint}
-                                </p>
-                            )}
-                        </div>
-
-                        {error && (
-                            <p
-                                role="alert"
-                                className="rounded-lg border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-destructive"
-                            >
-                                {error}
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="password" className="eyebrow">Password</Label>
+                        <Input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autoComplete={isSignin ? "current-password" : "new-password"}
+                            placeholder="••••••••"
+                            minLength={isSignin ? undefined : 6}
+                            aria-describedby={passwordHint ? "password-hint" : undefined}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                        />
+                        {passwordHint && (
+                            <p id="password-hint" className="text-xs text-chalk-500">
+                                {passwordHint}
                             </p>
                         )}
+                    </div>
 
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-colors duration-200 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                    {error && (
+                        <p
+                            role="alert"
+                            className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-destructive"
                         >
-                            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                            {loading
-                                ? isSignin ? "Signing in…" : "Creating your account…"
-                                : isSignin ? "Sign in" : "Create account"}
-                        </button>
-                    </form>
+                            {error}
+                        </p>
+                    )}
 
-                    <p className="mt-6 text-center text-[13px] text-chalk-500">
-                        {isSignin ? "No account yet? " : "Already have an account? "}
-                        <Link
-                            href={isSignin ? "/signup" : "/signin"}
-                            className="text-chalk-100 underline decoration-ink-600 underline-offset-4 transition-colors hover:decoration-amber-400"
-                        >
-                            {isSignin ? "Create one" : "Sign in"}
-                        </Link>
-                    </p>
-                </div>
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                        {loading
+                            ? isSignin ? "Signing in…" : "Creating your account…"
+                            : isSignin ? "Sign in" : "Create account"}
+                    </button>
+                </form>
+
+                <p className="mt-6 text-center text-[13px] text-chalk-500">
+                    {isSignin ? "No account yet? " : "Already have an account? "}
+                    <Link
+                        href={isSignin ? "/signup" : "/signin"}
+                        className="text-chalk-100 underline decoration-ink-600 underline-offset-4 transition-colors hover:decoration-amber-400"
+                    >
+                        {isSignin ? "Create one" : "Sign in"}
+                    </Link>
+                </p>
             </div>
-            <footer className="relative z-10 px-7 pb-5 text-xs text-chalk-500 sm:px-11 lg:px-16">
-                Draw freely. Figure it out together.
-            </footer>
         </main>
     );
 }

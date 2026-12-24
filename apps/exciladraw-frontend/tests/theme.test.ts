@@ -20,6 +20,7 @@ test("light canvas and SVG share readable inks while preserving source styles an
             return true;
         },
     });
+    Object.assign(globalThis, { Path2D: class {} });
     for (const shape of shapes) drawShape(context, shape, "light");
     const svg = toSvg(shapes, { theme: "light" })!;
     for (const ink of ["#303431", "#326baf", "#dce8f5", "#956514", "#f4e8c9", "#28704b", "#deeddf", "#112233", "#abcdef"]) {

@@ -36,3 +36,10 @@ yarn-error.log*
 # Misc
 .DS_Store
 *.pem
+
+# Personal diagram libraries, which are never part of the project
+*.library.json
+
+# Syncthing leaves these beside files edited on two computers
+*.sync-conflict-*
+*.tsbuildinfo

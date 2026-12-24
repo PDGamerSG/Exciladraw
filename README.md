@@ -3,18 +3,41 @@
 An open-source, real-time collaborative whiteboard. Draw shapes, arrows and freehand
 strokes on an infinite canvas — every stroke syncs live with everyone in the room.
 
+## Your diagrams
+
+`/room` shows every diagram you can open as a live picture, filed in sections
+such as one per project. Type a name to start a new one, search with <kbd>/</kbd>,
+and use a card's menu to rename it or move it to another section.
+
+**Import** takes `.excalidraw` files, a whole folder of them, or a library file.
+Each drawing becomes its own diagram, and a folder of projects becomes one
+section per project. To gather everything on a computer into one file first:
+
+```sh
+pnpm --filter exciladraw-frontend bundle-diagrams mine.library.json ~/Projects "~/Work=Work" --canvas canvas.json
+```
+
+`--canvas` takes a saved Excalidraw canvas that holds many diagrams and splits
+it into separate ones. `*.library.json` is ignored by git, because these files
+hold your own drawings.
+
 ## Diagram tools
 
-Start with four editable templates, align and distribute selected shapes, and
-save a board or selection as an editable file to reuse in another room. Open the
-board menu for **Browse templates**, **Import board file**, and **Save board file**.
-Inserts and arrangement changes support undo/redo and live collaboration.
-Copy, cut, and paste shapes between boards with Ctrl/Cmd+C, X, and V, or paste
-plain text as an editable label. Export the whole board or selection as SVG from
-the board menu for diagrams that stay sharp at any size.
+- Hand-drawn or clean lines, Excalifont lettering, hatched fills, dashed strokes
+  and five kinds of arrowhead.
+- Arrows attach to boxes and follow them. Double-click a box or an arrow to
+  label it; labels wrap, stay centred, and make a short box taller.
+- Resize, group, layer, align, distribute, and copy a style from one shape to another.
+- Copy and paste in both directions with Excalidraw's own format: paste from
+  Excalidraw straight onto a board, or export an `.excalidraw` file.
+- Export PNG or SVG, dark or light, with or without a background, for the board
+  or just the selection.
+- A board opens at once from the copy kept in your browser. Edits made while the
+  connection is down wait, and are sent when it returns.
 
-See [the diagram workflow guide](docs/diagram-workflow.md) for usage, file limits,
-project references, and verification details.
+Press <kbd>?</kbd> on a board for every shortcut. See
+[the diagram workflow guide](docs/diagram-workflow.md) for templates, file limits
+and verification details.
 
 ## Repository layout
 
@@ -51,12 +74,17 @@ enough to reach someone else's board.
 
 ```
 POST /room              create a board (you become its first member)
+POST /room/import       create a board that already holds its shapes
+PATCH /room/:id         rename it, or move it to another section
 POST /room/join         redeem an invite code
 GET  /room              boards you are a member of
 GET  /room/:id          one board, with its invite code if you own it
 DELETE /room/:id        owner deletes it; anyone else leaves it
 GET  /chats/:roomId     the strokes on a board, oldest first
 ```
+
+A board's section is part of its name, as `Section / Title`, so sections need no
+schema change and travel with the board when it is shared.
 
 The websocket protocol carries five client messages — `join_room`,
 `leave_room`, `draw`, `update` and `erase`, plus `cursor` for presence. Every

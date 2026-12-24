@@ -35,7 +35,7 @@ export function Presence({ peers }: { peers: Peer[] }) {
                     <Tooltip key={peer.userId}>
                         <TooltipTrigger asChild>
                             <span
-                                className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink-850 font-mono text-[9px] font-medium text-primary-foreground"
+                                className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink-850 font-mono text-[9px] font-medium text-ink-950"
                                 style={{ backgroundColor: displayColor(peerColor(peer.userId), theme) }}
                             >
                                 {initials(peer.name)}

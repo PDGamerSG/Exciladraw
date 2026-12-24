@@ -6,7 +6,9 @@ import {
     CreateUserSchema,
     SigninSchema,
     CreateRoomSchema,
-    JoinRoomSchema
+    ImportRoomSchema,
+    JoinRoomSchema,
+    RenameRoomSchema
 } from "@repo/common/types";
 import { prismaClient } from "@repo/db/client";
 import cors from "cors";
@@ -15,10 +17,12 @@ import { changePassword } from "./password";
 
 const app = express();
 
-// the drawing history for a busy room is the largest thing this API accepts,
-// and an unbounded body is a trivial way to exhaust memory
-app.use(express.json({ limit: "1mb" }));
 app.use(cors({ origin: process.env.CORS_ORIGIN || "*" }));
+// a whole diagram arrives in one body here, so this route alone gets more
+// room, and only once the caller has proved who they are
+app.use("/room/import", middleware, express.json({ limit: "6mb" }));
+// an unbounded body is a trivial way to exhaust memory
+app.use(express.json({ limit: "1mb" }));
 
 // express hands the handler's rejection to the error middleware only for sync
 // throws, so async handlers are wrapped rather than each growing a try/catch
@@ -32,6 +36,11 @@ const authLimiter = rateLimit({ windowMs: 60_000, max: 20 });
 function signToken(userId: string) {
     // an unexpiring token stays valid forever once it leaks out of localStorage
     return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "7d" });
+}
+
+function isNameTaken(e: unknown) {
+    if (typeof e !== "object" || e === null || !("code" in e) || e.code !== "P2002") return false;
+    return JSON.stringify((e as { meta?: unknown }).meta ?? "").includes("slug");
 }
 
 /** Rooms are private: everything below reads through the membership table. */
@@ -124,7 +133,7 @@ app.get("/me", middleware, route(async (req, res) => {
 app.post("/room", middleware, route(async (req, res) => {
     const parsedData = CreateRoomSchema.safeParse(req.body);
     if (!parsedData.success) {
-        res.status(400).json({ message: "Room names are 3 to 20 characters" });
+        res.status(400).json({ message: "Board names are 3 to 120 characters" });
         return;
     }
 
@@ -141,8 +150,51 @@ app.post("/room", middleware, route(async (req, res) => {
         });
         res.json({ roomId: room.id, inviteCode: room.inviteCode });
     } catch (e) {
-        res.status(409).json({ message: "A room already exists with this name" });
+        res.status(409).json({ message: "A board already exists with this name" });
     }
+}));
+
+/**
+ * Creates a board already holding its shapes. Sending them one by one over the
+ * websocket costs a round trip to the database each, which for a few hundred
+ * shapes is the difference between a second and a minute.
+ */
+app.post("/room/import", route(async (req, res) => {
+    const parsedData = ImportRoomSchema.safeParse(req.body);
+    if (!parsedData.success) {
+        res.status(400).json({ message: "This diagram has shapes that can't be imported" });
+        return;
+    }
+
+    const userId = req.userId!;
+    const { name, shapes } = parsedData.data;
+    // names are unique across everyone, so somebody else's board can already
+    // hold this one; a numbered copy beats failing a whole import
+    for (let copy = 1; copy <= 20; copy++) {
+        try {
+            const room = await prismaClient.room.create({
+                data: {
+                    slug: copy === 1 ? name : `${name.slice(0, 115)} ${copy}`,
+                    adminId: userId,
+                    members: { create: { userId } },
+                    chats: {
+                        createMany: {
+                            data: shapes.map((shape) => ({
+                                shapeId: shape.id,
+                                message: JSON.stringify({ shape }),
+                                userId
+                            }))
+                        }
+                    }
+                }
+            });
+            res.json({ roomId: room.id, name: room.slug });
+            return;
+        } catch (e) {
+            if (!isNameTaken(e)) throw e;
+        }
+    }
+    res.status(409).json({ message: "A board already exists with this name" });
 }));
 
 /** Joining is by invite code, so a guessed room id is not enough to get in. */
@@ -223,6 +275,30 @@ app.get("/room/:roomId", middleware, route(async (req, res) => {
             inviteCode: room.adminId === req.userId ? room.inviteCode : undefined
         }
     });
+}));
+
+app.patch("/room/:roomId", middleware, route(async (req, res) => {
+    const roomId = Number(req.params.roomId);
+    const parsedData = RenameRoomSchema.safeParse(req.body);
+    if (!Number.isInteger(roomId) || !parsedData.success) {
+        res.status(400).json({ message: "Board names are 3 to 120 characters" });
+        return;
+    }
+
+    try {
+        const { count } = await prismaClient.room.updateMany({
+            where: { id: roomId, adminId: req.userId! },
+            data: { slug: parsedData.data.name }
+        });
+        if (!count) {
+            res.status(404).json({ message: "Room not found" });
+            return;
+        }
+        res.json({ ok: true, name: parsedData.data.name });
+    } catch (e) {
+        if (!isNameTaken(e)) throw e;
+        res.status(409).json({ message: "A board already exists with this name" });
+    }
 }));
 
 app.delete("/room/:roomId", middleware, route(async (req, res) => {

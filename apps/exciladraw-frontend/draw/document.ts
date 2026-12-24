@@ -1,9 +1,11 @@
 import { ShapeSchema } from "@repo/common/types";
-import { boundsOf, translateShape } from "./geometry";
-import { newShapeId, type Point, type Shape } from "./types";
+import { fromExcalidraw, isExcalidraw } from "./excalidraw";
+import { boundsOf } from "./geometry";
+import { cloneShapes } from "./relations";
+import type { Point, Shape } from "./types";
 
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
-export const MAX_DOCUMENT_SHAPES = 2000;
+export const MAX_DOCUMENT_SHAPES = 5000;
 const FORMAT = "exciladraw";
 
 /** Validate the whole document before any shapes are added to a live board. */
@@ -15,17 +17,23 @@ export function parseDocument(text: string): Shape[] {
     try { raw = JSON.parse(text); } catch {
         throw new Error("This file is not valid JSON. Choose an Exciladraw board file.");
     }
+    if (isExcalidraw(raw)) return checked(fromExcalidraw(raw).shapes);
     if (!raw || typeof raw !== "object" || !("type" in raw) || raw.type !== FORMAT) {
-        throw new Error("Choose an Exciladraw board file (.exciladraw.json).");
+        throw new Error("Choose an Exciladraw board file or an Excalidraw drawing.");
     }
     if (!("version" in raw) || raw.version !== 1) {
         throw new Error("This board file uses an unsupported version.");
     }
-    if (!("shapes" in raw) || !Array.isArray(raw.shapes) || raw.shapes.length > MAX_DOCUMENT_SHAPES) {
+    if (!("shapes" in raw) || !Array.isArray(raw.shapes)) throw new Error("This board file has no shapes to insert.");
+    return checked(raw.shapes);
+}
+
+function checked(shapes: unknown[]): Shape[] {
+    if (shapes.length > MAX_DOCUMENT_SHAPES) {
         throw new Error(`A board file can contain up to ${MAX_DOCUMENT_SHAPES} shapes.`);
     }
-    if (!raw.shapes.length) throw new Error("This board file has no shapes to insert.");
-    return raw.shapes.map((item, index) => {
+    if (!shapes.length) throw new Error("This board file has no shapes to insert.");
+    return shapes.map((item, index) => {
         const parsed = ShapeSchema.safeParse(item);
         if (!parsed.success) throw new Error(`Shape ${index + 1} is invalid. Nothing was imported.`);
         const shape = parsed.data;
@@ -52,5 +60,5 @@ export function prepareInsertion(shapes: Shape[], center: Point): Shape[] {
     if (!bounds) return [];
     const dx = center.x - (bounds.minX + bounds.maxX) / 2;
     const dy = center.y - (bounds.minY + bounds.maxY) / 2;
-    return shapes.map((shape) => ({ ...translateShape(shape, dx, dy), id: newShapeId() }));
+    return cloneShapes(shapes, dx, dy);
 }
