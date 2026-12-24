@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
-import { JWT_SECRET } from "@repo/backend-common/config";
+import { prismaClient } from "@repo/db/client";
+import { passwordStamp, readToken } from "./tokens";
 
 // `req.userId` is set by the auth middleware below. Declaring it on Express'
 // own Request keeps every handler typed instead of reaching for @ts-ignore.
@@ -9,34 +9,45 @@ declare global {
     namespace Express {
         interface Request {
             userId?: string;
+            /** When the session was signed in, so an old one can be renewed. */
+            issuedAt?: number;
         }
     }
 }
 
+/** Lets a signed-in person through. Agent keys are turned away. */
 export function middleware(req: Request, res: Response, next: NextFunction) {
-    const header = req.headers["authorization"] ?? "";
-    const token = header.startsWith("Bearer ") ? header.slice(7) : header;
-
-    // jwt.verify throws on a missing, malformed or expired token, which
+    // reading the token throws on anything missing, malformed or expired, which
     // without this would surface as a 500 instead of a 403
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
+        const token = readToken(req.headers["authorization"]);
+        if (!("session" in token)) throw new Error("agent keys only open diagrams");
+        req.userId = token.session.userId;
+        req.issuedAt = token.session.issuedAt;
+    } catch {
+        res.status(403).json({ message: "Unauthorized" });
+        return;
+    }
+    next();
+}
 
-        if (typeof decoded === "string" || !decoded.userId) {
-            res.status(403).json({
-                message: "Unauthorized"
-            })
-            return;
+/** Lets a person or their agent through, for the routes that only draw. */
+export async function personOrAgent(req: Request, res: Response, next: NextFunction) {
+    try {
+        const token = readToken(req.headers["authorization"]);
+        if ("session" in token) {
+            req.userId = token.session.userId;
+        } else {
+            const user = await prismaClient.user.findUnique({ where: { id: token.agent.userId }, select: { password: true } });
+            if (!user || passwordStamp(user.password) !== token.agent.stamp) throw new Error("revoked");
+            req.userId = token.agent.userId;
         }
-
-        req.userId = String(decoded.userId);
-        next();
+    } catch {
+        res.setHeader("WWW-Authenticate", "Bearer");
+        res.status(401).json({ message: "Send a valid agent key as 'Authorization: Bearer <key>'. Make one under Agent access on the diagrams page." });
+        return;
     }
-    catch (e) {
-        res.status(403).json({
-            message: "Unauthorized"
-        })
-    }
+    next();
 }
 
 /**
@@ -44,16 +55,16 @@ export function middleware(req: Request, res: Response, next: NextFunction) {
  * sign up are the only paths an attacker can hit without a token, so leaving
  * them uncapped invites credential stuffing.
  */
-export function rateLimit({ windowMs, max }: { windowMs: number; max: number }) {
+export function rateLimit({ windowMs, max, key = (req) => req.ip ?? "unknown" }: { windowMs: number; max: number; key?: (req: Request) => string }) {
     const hits = new Map<string, { count: number; resetAt: number }>();
 
     return (req: Request, res: Response, next: NextFunction) => {
         const now = Date.now();
-        const key = req.ip ?? "unknown";
-        const entry = hits.get(key);
+        const id = key(req);
+        const entry = hits.get(id);
 
         if (!entry || entry.resetAt <= now) {
-            hits.set(key, { count: 1, resetAt: now + windowMs });
+            hits.set(id, { count: 1, resetAt: now + windowMs });
         } else if (entry.count >= max) {
             res.status(429).json({
                 message: "Too many attempts. Try again in a minute."

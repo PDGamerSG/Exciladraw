@@ -1,7 +1,11 @@
 import express, { type Express, Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
-import { JWT_SECRET } from "@repo/backend-common/config";
-import { middleware, rateLimit } from "./middleware";
+import { middleware, personOrAgent, rateLimit } from "./middleware";
+import { signAgentKey, signSession } from "./tokens";
+import {
+    applyEdits, changeDiagram, ChangeDiagramSchema, createDiagram, createRoom, EditsSchema,
+    listDiagrams, NewDiagramSchema, readDiagram, RequestError
+} from "./diagrams";
+import { GUIDE, handleMcp } from "./mcp";
 import {
     CreateUserSchema,
     SigninSchema,
@@ -22,6 +26,7 @@ app.use(cors({ origin: process.env.CORS_ORIGIN || "*" }));
 // a whole diagram arrives in one body here, so this route alone gets more
 // room, and only once the caller has proved who they are
 app.use("/room/import", middleware, express.json({ limit: "6mb" }));
+app.use("/diagrams", personOrAgent, express.json({ limit: "6mb" }));
 // an unbounded body is a trivial way to exhaust memory
 app.use(express.json({ limit: "1mb" }));
 
@@ -32,12 +37,13 @@ const route = (handler: Handler) => (req: Request, res: Response, next: NextFunc
     Promise.resolve(handler(req, res)).catch(next);
 };
 
-const authLimiter = rateLimit({ windowMs: 60_000, max: 20 });
-
-function signToken(userId: string) {
-    // an unexpiring token stays valid forever once it leaks out of localStorage
-    return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "7d" });
-}
+// visitors reach this through the site, so many people can share one address.
+// attempts are counted per account from an address, with a looser cap overall
+const username = (req: Request) => String(req.body?.username ?? req.userId ?? "").toLowerCase().slice(0, 255);
+const perAccount = rateLimit({ windowMs: 60_000, max: 10, key: (req) => `${req.ip}|${username(req)}` });
+const perAddress = rateLimit({ windowMs: 60_000, max: 120 });
+const authLimiter = [perAddress, perAccount];
+const agentLimiter = rateLimit({ windowMs: 60_000, max: 240, key: (req) => req.userId ?? "" });
 
 function isNameTaken(e: unknown) {
     if (typeof e !== "object" || e === null || !("code" in e) || e.code !== "P2002") return false;
@@ -56,7 +62,7 @@ app.get("/health", (req, res) => {
     res.json({ status: "ok" });
 });
 
-app.post("/signup", authLimiter, route(async (req, res) => {
+app.post("/signup", ...authLimiter, route(async (req, res) => {
     const parsedData = CreateUserSchema.safeParse(req.body);
     if (!parsedData.success) {
         res.status(400).json({ message: "Incorrect inputs" });
@@ -76,13 +82,13 @@ app.post("/signup", authLimiter, route(async (req, res) => {
         });
         // signing the user straight in saves a redundant round trip through
         // the sign in form right after creating the account
-        res.json({ userId: user.id, token: signToken(user.id), name: user.name });
+        res.json({ userId: user.id, token: signSession(user.id), name: user.name });
     } catch (e) {
         res.status(409).json({ message: "An account with this email already exists" });
     }
 }));
 
-app.post("/signin", authLimiter, route(async (req, res) => {
+app.post("/signin", ...authLimiter, route(async (req, res) => {
     const parsedData = SigninSchema.safeParse(req.body);
     if (!parsedData.success) {
         res.status(400).json({ message: "Incorrect inputs" });
@@ -103,10 +109,10 @@ app.post("/signin", authLimiter, route(async (req, res) => {
         return;
     }
 
-    res.json({ token: signToken(user.id), name: user.name });
+    res.json({ token: signSession(user.id), name: user.name });
 }));
 
-app.post("/me/password", middleware, authLimiter, route(changePassword({
+app.post("/me/password", middleware, ...authLimiter, route(changePassword({
     findHash: async (userId) => {
         const user = await prismaClient.user.findUnique({ where: { id: userId }, select: { password: true } });
         return user?.password ?? null;
@@ -128,7 +134,20 @@ app.get("/me", middleware, route(async (req, res) => {
         res.status(404).json({ message: "User not found" });
         return;
     }
-    res.json({ user });
+    // someone who keeps coming back is never signed out; the session they
+    // hold is swapped for a fresh one once it is a day old
+    const stale = Date.now() - (req.issuedAt ?? 0) > 86_400_000;
+    res.json({ user, ...(stale && { token: signSession(user.id) }) });
+}));
+
+/** Hands out a key that can draw but cannot sign in or change the account. */
+app.post("/me/agent-key", middleware, ...authLimiter, route(async (req, res) => {
+    const user = await prismaClient.user.findUnique({ where: { id: req.userId! }, select: { password: true } });
+    if (!user) {
+        res.status(404).json({ message: "User not found" });
+        return;
+    }
+    res.json({ key: signAgentKey(req.userId!, user.password) });
 }));
 
 app.post("/room", middleware, route(async (req, res) => {
@@ -167,35 +186,9 @@ app.post("/room/import", route(async (req, res) => {
         return;
     }
 
-    const userId = req.userId!;
     const { name, shapes } = parsedData.data;
-    // names are unique across everyone, so somebody else's board can already
-    // hold this one; a numbered copy beats failing a whole import
-    for (let copy = 1; copy <= 20; copy++) {
-        try {
-            const room = await prismaClient.room.create({
-                data: {
-                    slug: copy === 1 ? name : `${name.slice(0, 115)} ${copy}`,
-                    adminId: userId,
-                    members: { create: { userId } },
-                    chats: {
-                        createMany: {
-                            data: shapes.map((shape) => ({
-                                shapeId: shape.id,
-                                message: JSON.stringify({ shape }),
-                                userId
-                            }))
-                        }
-                    }
-                }
-            });
-            res.json({ roomId: room.id, name: room.slug });
-            return;
-        } catch (e) {
-            if (!isNameTaken(e)) throw e;
-        }
-    }
-    res.status(409).json({ message: "A board already exists with this name" });
+    const room = await createRoom(req.userId!, name, shapes);
+    res.json({ roomId: room.id, name: room.slug });
 }));
 
 /** Joining is by invite code, so a guessed room id is not enough to get in. */
@@ -224,29 +217,53 @@ app.post("/room/join", middleware, route(async (req, res) => {
     res.json({ roomId: room.id, slug: room.slug });
 }));
 
+type RoomRow = { id: number; slug: string; createAt: Date; adminId: string; inviteCode: string; members: number; shapes: number; revision: string };
+
+/**
+ * Every board, with a fingerprint of what is drawn on it. The browser keeps a
+ * copy of each board and only asks again for the ones whose fingerprint moved.
+ */
 app.get("/room", middleware, route(async (req, res) => {
-    const memberships = await prismaClient.roomMember.findMany({
-        where: { userId: req.userId! },
-        orderBy: { roomId: "desc" },
-        include: {
-            room: {
-                include: { _count: { select: { members: true, chats: true } } }
-            }
-        }
-    });
+    const rooms = await prismaClient.$queryRaw<RoomRow[]>`
+        SELECT r.id, r.slug, r."createAt", r."adminId", r."inviteCode",
+            (SELECT count(*)::int FROM "RoomMember" m WHERE m."roomId" = r.id) AS members,
+            c.shapes, c.revision
+        FROM "RoomMember" me
+        JOIN "Room" r ON r.id = me."roomId"
+        CROSS JOIN LATERAL (
+            SELECT count(*)::int AS shapes, coalesce(md5(string_agg(md5(message), '' ORDER BY id)), '') AS revision
+            FROM "Chat" WHERE "roomId" = r.id
+        ) c
+        WHERE me."userId" = ${req.userId!}
+        ORDER BY r.id DESC`;
 
     res.json({
-        rooms: memberships.map(({ room }) => ({
+        rooms: rooms.map((room) => ({
             id: room.id,
             slug: room.slug,
             createdAt: room.createAt,
             isAdmin: room.adminId === req.userId,
-            memberCount: room._count.members,
-            shapeCount: room._count.chats,
+            memberCount: room.members,
+            shapeCount: room.shapes,
+            revision: room.revision,
             // only the owner can hand out the invite link
             inviteCode: room.adminId === req.userId ? room.inviteCode : undefined
         }))
     });
+}));
+
+/** What is drawn on several boards at once, so a page of previews is one request. */
+app.get("/room/contents", middleware, route(async (req, res) => {
+    const ids = [...new Set(String(req.query.ids ?? "").split(",").map(Number).filter(Number.isInteger))].slice(0, 40);
+    const allowed = await prismaClient.roomMember.findMany({ where: { userId: req.userId!, roomId: { in: ids } }, select: { roomId: true } });
+    const rows = await prismaClient.chat.findMany({
+        where: { roomId: { in: allowed.map((m) => m.roomId) } }, orderBy: { id: "asc" },
+        select: { id: true, roomId: true, shapeId: true, message: true }
+    });
+    const contents: Record<number, { id: number; shapeId: string | null; message: string }[]> = {};
+    for (const { roomId } of allowed) contents[roomId] = [];
+    for (const { roomId, ...row } of rows) contents[roomId]!.push(row);
+    res.json({ contents });
 }));
 
 app.get("/room/:roomId", middleware, route(async (req, res) => {
@@ -351,8 +368,46 @@ app.get("/chats/:roomId", middleware, route(async (req, res) => {
     res.json({ messages: messages.reverse() });
 }));
 
+/* ── agents ────────────────────────────────────────────────────────────────
+   the same operations twice over: plain HTTP for scripts, MCP for assistants */
+
+app.get("/diagrams", agentLimiter, route(async (req, res) => {
+    const { section, search } = req.query;
+    res.json({ diagrams: await listDiagrams(req.userId!, { section: section ? String(section) : undefined, search: search ? String(search) : undefined }) });
+}));
+app.get("/diagrams/:id", agentLimiter, route(async (req, res) => {
+    const diagram = await readDiagram(req.userId!, Number(req.params.id), req.query.format === "shapes");
+    if (req.query.format === "text") res.type("text/plain").send(diagram.text);
+    else res.json(diagram);
+}));
+app.post("/diagrams", agentLimiter, route(async (req, res) => {
+    res.status(201).json(await createDiagram(req.userId!, valid(NewDiagramSchema, req.body)));
+}));
+app.put("/diagrams/:id", agentLimiter, route(async (req, res) => {
+    res.json(await changeDiagram(req.userId!, Number(req.params.id), valid(ChangeDiagramSchema, req.body)));
+}));
+app.post("/diagrams/:id/edits", agentLimiter, route(async (req, res) => {
+    res.json(await applyEdits(req.userId!, Number(req.params.id), valid(EditsSchema, req.body).edits));
+}));
+app.get("/guide", (req, res) => { res.type("text/plain").send(GUIDE); });
+
+app.post("/mcp", personOrAgent, agentLimiter, route(handleMcp));
+// there is no standing connection to listen on or to close
+app.all("/mcp", (req, res) => { res.status(405).set("Allow", "POST").json({ message: "Send MCP messages with POST." }); });
+
+function valid<T>(schema: { safeParse: (value: unknown) => { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, value: unknown): T {
+    const parsed = schema.safeParse(value ?? {});
+    if (parsed.success) return parsed.data;
+    const [issue] = parsed.error.issues;
+    throw new RequestError(400, issue ? `${issue.path.join(".") || "body"}: ${issue.message}` : "The request body is not valid.");
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof RequestError && !res.headersSent) {
+        res.status(err.status).json({ message: err.message });
+        return;
+    }
     console.error(err);
     if (res.headersSent) return;
     res.status(500).json({ message: "Something went wrong" });

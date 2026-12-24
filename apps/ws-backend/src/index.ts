@@ -1,10 +1,10 @@
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { createMessageQueue } from './messageQueue.js';
-import jwt from "jsonwebtoken";
-import { JWT_SECRET } from '@repo/backend-common/config';
 import { ClientMessageSchema } from '@repo/common/types';
 import { prismaClient } from "@repo/db/client";
 import { app } from "http-backend/app";
+import { boardChanges } from "http-backend/diagrams";
+import { readToken } from "http-backend/tokens";
 import http from "http";
 
 // one process answers both the HTTP API and the websocket. they share a
@@ -34,14 +34,10 @@ const rooms = new Map<string, Set<WebSocket>>();
 
 function checkUser(token: string): string | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-
-    if (typeof decoded === "string" || !decoded || !decoded.userId) {
-      return null;
-    }
-
-    return String(decoded.userId);
-  } catch (e) {
+    const read = readToken(token);
+    // an agent's key draws through the API; only people sit at the board
+    return "session" in read ? read.session.userId : null;
+  } catch {
     return null;
   }
 }
@@ -62,6 +58,13 @@ function broadcast(roomId: string, payload: unknown, except?: WebSocket) {
     peer.send(encoded);
   }
 }
+
+// what an agent changes through the API shows up on every open board at once
+boardChanges.on("change", ({ roomId, erased, shapes }) => {
+  const room = String(roomId);
+  if (erased.length) broadcast(room, { type: "erase", roomId: room, shapeIds: erased });
+  for (let i = 0; i < shapes.length; i += 200) broadcast(room, { type: "update", roomId: room, shapes: shapes.slice(i, i + 200) });
+});
 
 function joinRoom(user: User, roomId: string) {
   user.rooms.add(roomId);

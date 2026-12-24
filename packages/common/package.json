@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "exports":{
-    "./types":"./src/types.ts"
+  "exports": {
+    "./types": "./src/types.ts",
+    "./diagram": "./src/diagram.ts"
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
@@ -16,6 +17,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
     "zod": "^4.4.3"
   }
 }
