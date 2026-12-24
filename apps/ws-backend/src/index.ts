@@ -4,17 +4,14 @@ import jwt from "jsonwebtoken";
 import { JWT_SECRET } from '@repo/backend-common/config';
 import { ClientMessageSchema } from '@repo/common/types';
 import { prismaClient } from "@repo/db/client";
+import { app } from "http-backend/app";
 import http from "http";
 
-const server = http.createServer((req, res) => {
-  if (req.url === "/health" || req.url === "/") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ status: "ok" }));
-    return;
-  }
-  res.writeHead(404);
-  res.end();
-});
+// one process answers both the HTTP API and the websocket. they share a
+// database and a signing secret already, and a free host puts idle services to
+// sleep, so one server means one wait instead of two
+app.get("/", (req, res) => { res.json({ status: "ok" }); });
+const server = http.createServer(app);
 
 const wss = new WebSocketServer({ server, maxPayload: 1024 * 1024 });
 

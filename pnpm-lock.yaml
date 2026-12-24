@@ -197,6 +197,9 @@ importers:
       '@types/jsonwebtoken':
         specifier: ^9.0.10
         version: 9.0.10
+      http-backend:
+        specifier: workspace:*
+        version: link:../http-backend
       jsonwebtoken:
         specifier: ^9.0.3
         version: 9.0.3
