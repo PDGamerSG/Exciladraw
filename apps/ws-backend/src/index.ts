@@ -107,17 +107,37 @@ wss.on('connection', async function connection(ws, request) {
 
   const queryParams = new URLSearchParams(url.split('?')[1]);
   const token = queryParams.get('token') || "";
-  const userId = checkUser(token);
+  const verified = checkUser(token);
 
-  if (userId === null) {
+  if (verified === null) {
     ws.close(4001, "Unauthorized");
     return;
   }
+  const userId: string = verified;
 
-  const account = await prismaClient.user.findUnique({
-    where: { id: userId },
-    select: { name: true }
-  });
+  // the client asks to join the moment the socket opens, which is usually
+  // while the account is still being looked up. anything that arrives before
+  // there is a listener is dropped, so listening starts first and the
+  // messages wait their turn behind the lookup
+  let accept!: () => void;
+  const ready = new Promise<void>((resolve) => { accept = resolve; });
+  // A template insert followed immediately by undo must finish storing its
+  // shapes before the erase runs. Async event listeners alone race here.
+  const enqueue = createMessageQueue((error) => console.error("could not process board message", error));
+  ws.on('message', (data) => { void enqueue(async () => { await ready; await message(data); }); });
+
+  let account: { name: string } | null;
+  try {
+    account = await prismaClient.user.findUnique({
+      where: { id: userId },
+      select: { name: true }
+    });
+  } catch (e) {
+    // a database hiccup is worth retrying, unlike a bad token
+    console.error("could not look up the account", e);
+    ws.close(1011, "Try again");
+    return;
+  }
   if (!account) {
     ws.close(4001, "Unauthorized");
     return;
@@ -142,12 +162,9 @@ wss.on('connection', async function connection(ws, request) {
     ws.close();
   });
 
-  // A template insert followed immediately by undo must finish storing its
-  // shapes before the erase runs. Async event listeners alone race here.
-  const enqueue = createMessageQueue((error) => console.error("could not process board message", error));
-  ws.on('message', (data) => { void enqueue(() => message(data)); });
+  accept();
 
-  const message = async (data: RawData) => {
+  async function message(data: RawData) {
     let raw: unknown;
     try {
       raw = JSON.parse(typeof data === "string" ? data : data.toString());
@@ -263,7 +280,7 @@ wss.on('connection', async function connection(ws, request) {
 
       broadcast(roomId, { type: "erase", roomId, shapeIds: msg.shapeIds }, ws);
     }
-  };
+  }
 });
 
 function isUniqueViolation(e: unknown) {
