@@ -5,7 +5,8 @@
   "main": "index.js",
   "exports": {
     "./types": "./src/types.ts",
-    "./diagram": "./src/diagram.ts"
+    "./diagram": "./src/diagram.ts",
+    "./excalidraw": "./src/excalidraw.ts"
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

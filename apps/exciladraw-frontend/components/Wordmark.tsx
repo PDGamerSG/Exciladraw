@@ -44,7 +44,7 @@ export function Wordmark({
 }) {
     const content = (
         <>
-            <Mark className="h-6 w-6 text-mark-400" />
+            <Mark className="h-6 w-6 text-iris" />
             <span className="font-display text-[15px] font-semibold tracking-tight text-chalk-100">
                 Exciladraw
             </span>

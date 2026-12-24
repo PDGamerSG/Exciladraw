@@ -290,11 +290,20 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
     useEffect(() => {
         if (!board || !ready) return;
         const tools = {
-            help: "read() returns the board as Mermaid text. draw(text) adds a flowchart. edit([{op:'set_text'|'remove'|'connect'|'disconnect'|'add_box', ...}]) changes it in place. shapes() returns the raw shapes.",
+            help: "read() returns the board as Mermaid text. draw(text) adds a flowchart. edit([{op:'set_text'|'remove'|'connect'|'disconnect'|'add_box', ...}]) changes it in place. shapes() returns the raw shapes. await png({ theme: 'light', scale: 2 }) returns a picture as a data URL.",
             read: () => board.toText(),
             draw: (text: string) => { board.insertShapes(diagramFromText(text)); return board.toText(); },
             edit: (edits: DiagramEdit[]) => { board.transform((shapes) => editDiagram(shapes, edits)); return board.toText(); },
             shapes: () => JSON.parse(board.toDocument()).shapes as Shape[],
+            png: async (options: { theme?: "light" | "dark"; scale?: number; background?: boolean } = {}) => {
+                await document.fonts.load("20px Excalifont");
+                const blob = await board.toPng(options);
+                return blob && new Promise<string>((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result));
+                    reader.readAsDataURL(blob);
+                });
+            },
         };
         Object.assign(window, { exciladraw: tools });
         return () => { delete (window as { exciladraw?: unknown }).exciladraw; };
@@ -392,7 +401,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                     <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 sm:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                         <div className="flex min-w-0 items-center gap-1">
                             <Link href="/room" aria-label="Your diagrams" title="Your diagrams" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-chalk-100 transition-colors duration-150 hover:bg-ink-800">
-                                <Mark className="h-[22px] w-[22px]" />
+                                <Mark className="h-[22px] w-[22px] text-iris" />
                             </Link>
                             <BoardMenu
                                 onExport={() => setDialog("export")}

@@ -16,6 +16,7 @@ import {
     Undo2,
     Users,
 } from "lucide-react";
+import { Backdrop } from "@/components/Backdrop";
 import { HeroSheet } from "@/components/HeroSheet";
 import { HomeActions } from "@/components/HomeActions";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -79,10 +80,10 @@ function SectionLabel({ children }: { children: string }) {
 
 export default function Page() {
     return (
-        <div className="relative min-h-screen overflow-x-hidden">
+        <div className="relative isolate min-h-screen overflow-x-clip">
             <WakeServers />
             <SiteHeader />
-            <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[900px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+            <Backdrop className="h-[860px]" />
 
             <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-8">
 
@@ -93,7 +94,7 @@ export default function Page() {
                             <h1 className="mt-5 font-display text-[2.75rem] font-semibold leading-[1.05] tracking-[-0.02em] text-chalk-100 sm:text-6xl">
                                 Draw it out.
                                 <br />
-                                <span className="text-chalk-500">Together, live.</span>
+                                <span className="text-iris">Together, live.</span>
                             </h1>
                             <p className="mx-auto mt-6 max-w-lg text-[15px] leading-relaxed text-chalk-300">
                                 Shapes, arrows and freehand strokes on an infinite canvas. Send one

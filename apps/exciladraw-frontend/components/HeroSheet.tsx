@@ -104,7 +104,7 @@ export function HeroSheet() {
     return (
         <figure className="sheet relative rounded-2xl border border-ink-700 bg-ink-900 p-2 shadow-[0_40px_80px_-32px_rgb(0_0_0_/_0.85)]">
             <div className="relative overflow-hidden rounded-xl bg-board">
-                <div className="grid-paper pointer-events-none absolute inset-0" />
+                <div className="grid-paper pointer-events-none absolute inset-0 bg-size-[20px_20px]!" />
 
                 <svg
                     viewBox="0 0 800 240"

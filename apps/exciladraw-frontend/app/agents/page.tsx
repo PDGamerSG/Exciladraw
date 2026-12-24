@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AgentKeyButton } from "@/components/AgentKeyButton";
+import { Backdrop } from "@/components/Backdrop";
 import { SiteHeader } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
@@ -62,7 +63,8 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
 
 export default function AgentsPage() {
     return (
-        <div className="min-h-dvh">
+        <div className="relative isolate min-h-dvh">
+            <Backdrop />
             <SiteHeader />
             <main className="mx-auto max-w-3xl px-5 pb-24 pt-14 sm:px-8">
                 <h1 className="font-display text-3xl font-semibold tracking-tight text-chalk-100 sm:text-4xl">Let an agent draw with you</h1>

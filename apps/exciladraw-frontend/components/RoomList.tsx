@@ -18,6 +18,7 @@ import { Modal } from "@/components/ui/modal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ShareDialog } from "@/components/canvas/ShareDialog";
+import { Backdrop } from "@/components/Backdrop";
 import { DiagramThumb } from "@/components/DiagramThumb";
 import { ImportDialog } from "@/components/ImportDialog";
 import { RenameDialog } from "@/components/RenameDialog";
@@ -238,9 +239,10 @@ export function RoomList() {
 
     return (
         <TooltipProvider delayDuration={400}>
-            <div className="relative min-h-dvh"
+            <div className="relative isolate min-h-dvh"
                 onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
                 onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) setImporting({ files: [...e.dataTransfer.files] }); }}>
+                <Backdrop className="h-[520px]" />
                 <SiteHeader wide />
 
                 <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-8">

@@ -376,8 +376,9 @@ app.get("/diagrams", agentLimiter, route(async (req, res) => {
     res.json({ diagrams: await listDiagrams(req.userId!, { section: section ? String(section) : undefined, search: search ? String(search) : undefined }) });
 }));
 app.get("/diagrams/:id", agentLimiter, route(async (req, res) => {
-    const diagram = await readDiagram(req.userId!, Number(req.params.id), req.query.format === "shapes");
-    if (req.query.format === "text") res.type("text/plain").send(diagram.text);
+    const { format } = req.query;
+    const diagram = await readDiagram(req.userId!, Number(req.params.id), format === "shapes" || format === "excalidraw" ? format : undefined);
+    if (format === "text") res.type("text/plain").send(diagram.text);
     else res.json(diagram);
 }));
 app.post("/diagrams", agentLimiter, route(async (req, res) => {

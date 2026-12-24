@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, errorMessage, getToken, isAuthError } from "@/lib/api";
+import { Backdrop } from "./Backdrop";
 import { Wordmark } from "./Wordmark";
 
 /**
@@ -40,8 +41,8 @@ export function JoinRoom({ code }: { code: string }) {
     }, [code, router]);
 
     return (
-        <main className="relative flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center">
-            <div className="grid-paper pointer-events-none absolute inset-0" />
+        <main className="relative isolate flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center">
+            <Backdrop className="h-full" />
 
             <div className="relative flex flex-col items-center gap-6">
                 <Wordmark />

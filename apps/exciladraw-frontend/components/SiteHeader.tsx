@@ -18,7 +18,7 @@ export function SiteHeader({ wide = false }: { wide?: boolean }) {
     );
 
     return (
-        <header className="sticky top-0 z-30 border-b border-ink-800 bg-ink-950/95 supports-[backdrop-filter]:bg-ink-950/80 supports-[backdrop-filter]:backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-ink-800/80 bg-ink-950/90 supports-[backdrop-filter]:bg-ink-950/55 supports-[backdrop-filter]:backdrop-blur-xl">
             <div className={cn("mx-auto flex h-14 items-center gap-1 px-4 sm:px-8", wide ? "max-w-[1400px]" : "max-w-6xl")}>
                 <Wordmark className="mr-3 shrink-0" />
                 <nav aria-label="Main" className="flex items-center gap-0.5">

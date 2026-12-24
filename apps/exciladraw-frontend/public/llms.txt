@@ -12,9 +12,9 @@ Tools: list_diagrams, read_diagram, create_diagram, edit_diagram, replace_diagra
 ## HTTP
 
 - GET /api/diagrams?search=&section=
-- GET /api/diagrams/:id (`?format=text` for Mermaid only, `?format=shapes` to include raw shapes)
-- POST /api/diagrams {"title", "section"?, "text"}
-- PUT /api/diagrams/:id {"text"?, "title"?, "section"?} replaces the whole drawing when text is sent
+- GET /api/diagrams/:id (`?format=text` for Mermaid only, `?format=shapes` or `?format=excalidraw` to include the drawing itself)
+- POST /api/diagrams {"title", "section"?, "text"}, or "excalidraw" with an Excalidraw file in place of "text" to keep an exact layout
+- PUT /api/diagrams/:id {"text"? or "excalidraw"?, "title"?, "section"?} replaces the whole drawing when one is sent
 - POST /api/diagrams/:id/edits {"edits": [...]} keeps the layout
   - {"op":"set_text","find","text"}
   - {"op":"add_box","text","near"?,"side"?:"right|left|above|below","shape"?:"rect|diamond|circle","dashed"?}
@@ -37,4 +37,4 @@ Aim for 7 boxes and at most 12. Prefer edits over replacing when a person may ha
 
 ## In a browser
 
-An open board exposes window.exciladraw with read(), draw(text), edit(edits), shapes() and help.
+An open board exposes window.exciladraw with read(), draw(text), edit(edits), shapes(), png() and help.

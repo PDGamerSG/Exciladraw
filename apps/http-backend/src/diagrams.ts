@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { z } from "zod";
 import { joinRoomName, MAX_IMPORT_SHAPES, ShapeSchema, splitRoomName, type Shape } from "@repo/common/types";
 import { diagramFromText, editDiagram, textFromDiagram, type DiagramEdit } from "@repo/common/diagram";
+import { fromExcalidraw, isExcalidraw, toExcalidraw } from "@repo/common/excalidraw";
 import { prismaClient } from "@repo/db/client";
 
 /* Everything an agent can do to a diagram. The REST routes and the MCP tools are
@@ -33,7 +34,8 @@ export const EditSchema = z.discriminatedUnion("op", [
 
 export const ContentSchema = z.object({
     text: z.string().max(100_000).optional().describe("A Mermaid flowchart, for example: flowchart LR\\n a[Browser] --> b[API]"),
-    shapes: z.array(ShapeSchema).max(MAX_IMPORT_SHAPES).optional().describe("Raw shapes, for exact control. Leave out when sending text.")
+    shapes: z.array(ShapeSchema).max(MAX_IMPORT_SHAPES).optional().describe("Raw shapes, for exact control. Leave out when sending text."),
+    excalidraw: z.custom<unknown>().optional().describe("An Excalidraw file or clipboard, kept exactly as drawn")
 });
 
 const title = z.string().trim().min(1).max(75);
@@ -42,12 +44,21 @@ export const NewDiagramSchema = ContentSchema.extend({ title, section: section.o
 export const ChangeDiagramSchema = ContentSchema.extend({ title: title.optional(), section: section.optional() });
 export const EditsSchema = z.object({ edits: z.array(EditSchema).min(1).max(100) });
 
-function shapesFrom(content: z.infer<typeof ContentSchema>): Shape[] | null {
-    if (content.text !== undefined && content.shapes) throw new RequestError(400, "Send either text or shapes, not both.");
-    if (content.shapes) return content.shapes;
-    if (content.text === undefined) return null;
+function shapesFrom({ text, shapes, excalidraw }: z.infer<typeof ContentSchema>): Shape[] | null {
+    if ([text, shapes, excalidraw].filter((part) => part !== undefined).length > 1) {
+        throw new RequestError(400, "Send one of text, shapes or excalidraw, not several.");
+    }
+    if (shapes) return shapes;
+    if (excalidraw !== undefined) {
+        if (!isExcalidraw(excalidraw)) throw new RequestError(400, 'excalidraw: expected a drawing with "type": "excalidraw" and an "elements" list.');
+        const converted = fromExcalidraw(excalidraw).shapes;
+        const bad = converted.findIndex((shape) => !ShapeSchema.safeParse(shape).success);
+        if (bad >= 0) throw new RequestError(400, `excalidraw: element ${bad + 1} could not be read.`);
+        return converted;
+    }
+    if (text === undefined) return null;
     try {
-        return diagramFromText(content.text);
+        return diagramFromText(text);
     } catch (e) {
         throw new RequestError(400, e instanceof Error ? e.message : "That text could not be read as a flowchart.");
     }
@@ -85,7 +96,8 @@ async function shapesOf(roomId: number) {
 
 /** Stores the difference between two versions, and tells anyone watching. */
 async function store(userId: string, roomId: number, before: Shape[], after: Shape[], wipe = false) {
-    const old = new Map(before.map((shape) => [shape.id, shape]));
+    // a full replacement clears every row, so nothing is left to update in place
+    const old = new Map(wipe ? [] : before.map((shape) => [shape.id, shape]));
     const kept = new Set(after.map((shape) => shape.id));
     const erased = before.filter((shape) => !kept.has(shape.id)).map((shape) => shape.id);
     const added = after.filter((shape) => !old.has(shape.id));
@@ -135,12 +147,13 @@ export async function listDiagrams(userId: string, filter: { section?: string; s
             && words.every((word) => `${d.section} ${d.title}`.toLowerCase().includes(word)));
 }
 
-export async function readDiagram(userId: string, id: number, withShapes = false) {
+export async function readDiagram(userId: string, id: number, extra?: "shapes" | "excalidraw") {
     const room = await open(userId, id);
     const shapes = await shapesOf(room.id);
     return {
         id: room.id, ...splitRoomName(room.slug), url: urlOf(room.id),
-        text: shapes.length ? textFromDiagram(shapes) : "", ...(withShapes && { shapes })
+        text: shapes.length ? textFromDiagram(shapes) : "", ...(extra === "shapes" && { shapes }),
+        ...(extra === "excalidraw" && { excalidraw: toExcalidraw(shapes) })
     };
 }
 

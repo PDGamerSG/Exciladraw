@@ -8,6 +8,7 @@ import { api, errorMessage } from "@/lib/api";
 import { currentUserId, signIn } from "@/lib/session";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Backdrop } from "@/components/Backdrop";
 import { WakeServers } from "@/components/WakeServers";
 import { Wordmark } from "@/components/Wordmark";
 
@@ -62,9 +63,9 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
     const passwordHint = isSignin ? undefined : "At least 6 characters.";
 
     return (
-        <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden px-5 py-16">
+        <main className="relative isolate flex min-h-screen w-full items-center justify-center overflow-hidden px-5 py-16">
             <WakeServers />
-            <div className="grid-paper pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
+            <Backdrop className="h-full" />
 
             <Link
                 href="/"
