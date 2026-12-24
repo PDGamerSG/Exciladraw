@@ -89,7 +89,7 @@ export function TextEditor({
                 lineHeight: request.lineHeight,
                 textAlign: request.align,
                 color: color === "transparent" ? undefined : color,
-                caretColor: "var(--amber-400)",
+                caretColor: "var(--mark-400)",
                 transform: labelling ? "translate(-50%, -50%)" : undefined,
                 whiteSpace: labelling ? "pre-wrap" : "pre",
                 overflowWrap: labelling ? "break-word" : undefined,

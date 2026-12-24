@@ -4,42 +4,35 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* ─────────────────────────────────────────────────────────────────────────
-   Exciladraw is a drawing instrument, so the interface is built like one:
-   a cool ink ground, warm amber for the one thing you are meant to act on,
-   and the app's own pen colours doing real work rather than decoration.
-   ───────────────────────────────────────────────────────────────────────── */
-
 :root {
   color-scheme: light;
-  --ink-950: #f6f5f1;
-  --ink-900: #f0efea;
+  --ink-950: #fafafa;
+  --ink-900: #f3f3f3;
   --ink-850: #ffffff;
-  --ink-800: #eae8e2;
-  --ink-750: #e2dfd7;
-  --ink-700: #d4d1c8;
-  --ink-600: #b3afa4;
-  --chalk-100: #292d2a;
-  --chalk-300: #505650;
-  --chalk-500: #686c65;
-  --amber-300: #805020;
-  --amber-400: #97612b;
-  --amber-500: #75491e;
+  --ink-800: #ebebeb;
+  --ink-750: #e2e2e2;
+  --ink-700: #d4d4d4;
+  --ink-600: #adadad;
+  --chalk-100: #171717;
+  --chalk-300: #454545;
+  --chalk-500: #696969;
+  --mark-300: #3d3d3d;
+  --mark-400: #171717;
+  --mark-500: #000000;
   --pen-graphite: #303431;
   --pen-red: #b13d42;
   --pen-green: #28704b;
   --pen-blue: #326baf;
   --pen-amber: #956514;
   --pen-violet: #7654aa;
-  --board: #faf9f6;
-  --primary: #97612b;
-  --primary-hover: #7d4f20;
+  --board: #ffffff;
+  --primary: #171717;
+  --primary-hover: #3d3d3d;
   --primary-foreground: #ffffff;
   --destructive: #ad3534;
   --destructive-foreground: #ffffff;
-  --panel-shadow: 0 1px 2px rgb(40 37 28 / 0.06), 0 8px 24px -10px rgb(40 37 28 / 0.18);
-  --lamp: 214 150 80;
-  --grid-line: rgb(45 42 36 / 0.045);
+  --panel-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -10px rgb(0 0 0 / 0.18);
+  --grid-line: rgb(0 0 0 / 0.04);
   --background: var(--ink-950);
   --foreground: var(--chalk-100);
   --card: var(--ink-850);
@@ -54,41 +47,40 @@
   --accent-foreground: var(--chalk-100);
   --border: var(--ink-700);
   --input: var(--ink-700);
-  --ring: var(--amber-400);
+  --ring: var(--mark-400);
   --radius: 0.625rem;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 :root.dark {
   color-scheme: dark;
-  --ink-950: #0b0d12;
-  --ink-900: #101219;
-  --ink-850: #14171f;
-  --ink-800: #1a1d27;
-  --ink-750: #222632;
-  --ink-700: #2b303d;
-  --ink-600: #3a4051;
-  --chalk-100: #eef1f7;
-  --chalk-300: #b4bbcb;
-  --chalk-500: #929bb0;
-  --amber-300: #ffc580;
-  --amber-400: #ffb35c;
-  --amber-500: #ff9d33;
+  --ink-950: #000000;
+  --ink-900: #0a0a0a;
+  --ink-850: #111111;
+  --ink-800: #1b1b1b;
+  --ink-750: #242424;
+  --ink-700: #2c2c2c;
+  --ink-600: #444444;
+  --chalk-100: #f5f5f5;
+  --chalk-300: #bababa;
+  --chalk-500: #8c8c8c;
+  --mark-300: #ffffff;
+  --mark-400: #f5f5f5;
+  --mark-500: #d4d4d4;
   --pen-graphite: #e3e7f0;
   --pen-red: #ff6b6b;
   --pen-green: #4ade80;
   --pen-blue: #60a5fa;
   --pen-amber: #fbbf24;
   --pen-violet: #a78bfa;
-  --board: #121212;
-  --primary: #ffb35c;
-  --primary-hover: #ffc580;
-  --primary-foreground: #0b0d12;
+  --board: #0a0a0a;
+  --primary: #f5f5f5;
+  --primary-hover: #ffffff;
+  --primary-foreground: #000000;
   --destructive: #f09286;
   --destructive-foreground: #261513;
   --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -8px rgb(0 0 0 / 0.6);
-  --lamp: 255 179 92;
-  --grid-line: rgb(255 255 255 / 0.022);
+  --grid-line: rgb(255 255 255 / 0.03);
 }
 
 @theme inline {
@@ -104,9 +96,9 @@
   --color-chalk-300: var(--chalk-300);
   --color-chalk-500: var(--chalk-500);
 
-  --color-amber-300: var(--amber-300);
-  --color-amber-400: var(--amber-400);
-  --color-amber-500: var(--amber-500);
+  --color-mark-300: var(--mark-300);
+  --color-mark-400: var(--mark-400);
+  --color-mark-500: var(--mark-500);
 
   --color-pen-graphite: var(--pen-graphite);
   --color-pen-red: var(--pen-red);
@@ -170,13 +162,13 @@
   /* every interactive element gets the same visible focus ring, so keyboard
      navigation is never guesswork */
   :focus-visible {
-    outline: 2px solid var(--amber-400);
+    outline: 2px solid var(--mark-400);
     outline-offset: 2px;
     border-radius: 4px;
   }
 
   ::selection {
-    background: var(--amber-400);
+    background: var(--mark-400);
     color: var(--ink-950);
   }
 
@@ -235,7 +227,7 @@
     position: absolute;
     width: 13px;
     height: 13px;
-    border-color: var(--amber-400);
+    border-color: var(--mark-400);
     border-style: solid;
     opacity: 0.45;
     pointer-events: none;
@@ -265,16 +257,6 @@
       linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px),
       linear-gradient(90deg, rgb(255 255 255 / 0.03) 1px, transparent 1px);
     background-size: 100px 100px;
-  }
-
-  /* The lamp: a single warm pool of light, positioned per-use. */
-  .lamp {
-    background: radial-gradient(
-      ellipse at center,
-      rgb(var(--lamp) / 0.13),
-      rgb(var(--lamp) / 0.03) 45%,
-      transparent 70%
-    );
   }
 }
 

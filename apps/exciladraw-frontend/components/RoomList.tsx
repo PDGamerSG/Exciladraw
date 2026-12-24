@@ -47,13 +47,13 @@ function DiagramCard({ room, onRename, onShare, onRemove }: { room: Room; onRena
             <div className="flex items-center gap-2 border-t border-ink-800 py-2.5 pl-3.5 pr-2">
                 <div className="min-w-0 flex-1">
                     {/* the link covers the whole card, and the menu sits above it */}
-                    <Link href={`/canvas/${room.id}`} className="block truncate text-[13px] font-medium text-chalk-100 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-amber-400" title={title}>
+                    <Link href={`/canvas/${room.id}`} className="block truncate text-[13px] font-medium text-chalk-100 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-mark-400" title={title}>
                         {title}
                     </Link>
                     <p className="mt-0.5 text-xs text-chalk-500">
                         {room.shapeCount ? plural(room.shapeCount, "shape", "shapes") : "Empty"}
                         {room.memberCount > 1 && `, ${plural(room.memberCount, "person", "people")}`}
-                        {!room.isAdmin && <span className="text-amber-400">, shared with you</span>}
+                        {!room.isAdmin && <span className="text-mark-400">, shared with you</span>}
                     </p>
                 </div>
                 <DropdownMenu>
@@ -217,7 +217,6 @@ export function RoomList() {
             <div className="relative min-h-dvh"
                 onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
                 onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) setImporting({ files: [...e.dataTransfer.files] }); }}>
-                <div className="lamp pointer-events-none absolute -top-64 left-1/2 h-[520px] w-[900px] max-w-full -translate-x-1/2" />
                 <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[480px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
 
                 <div className="relative mx-auto w-full max-w-[1400px] px-5 sm:px-8">
@@ -269,7 +268,7 @@ export function RoomList() {
                                 <input ref={searchRef} type="search" aria-label="Search diagrams" placeholder="Search" value={query}
                                     onChange={(e) => setQuery(e.target.value)}
                                     onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
-                                    className="peer h-9 w-full rounded-lg border border-ink-700 bg-ink-900 pl-9 pr-8 text-[13px] text-chalk-100 outline-none transition-colors placeholder:text-chalk-500 focus:border-amber-400" />
+                                    className="peer h-9 w-full rounded-lg border border-ink-700 bg-ink-900 pl-9 pr-8 text-[13px] text-chalk-100 outline-none transition-colors placeholder:text-chalk-500 focus:border-mark-400" />
                                 <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-ink-700 px-1.5 font-mono text-[10px] text-chalk-500 peer-focus:hidden lg:block">/</kbd>
                             </div>
                             {sections.length > 0 && (

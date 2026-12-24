@@ -25,7 +25,7 @@ export function ArrangePanel({ count, onArrange }: { count: number; onArrange: (
                         <TooltipTrigger asChild>
                             <button type="button" aria-label={label} onClick={() => onArrange(action)}
                                 disabled={count < (action === "horizontal" || action === "vertical" ? 3 : 2)}
-                                className="flex h-9 w-9 items-center justify-center rounded-lg text-chalk-300 hover:bg-ink-750 hover:text-chalk-100 focus-visible:outline-2 focus-visible:outline-amber-400 disabled:opacity-30">
+                                className="flex h-9 w-9 items-center justify-center rounded-lg text-chalk-300 hover:bg-ink-750 hover:text-chalk-100 focus-visible:outline-2 focus-visible:outline-mark-400 disabled:opacity-30">
                                 <Icon className="h-4 w-4" />
                             </button>
                         </TooltipTrigger>

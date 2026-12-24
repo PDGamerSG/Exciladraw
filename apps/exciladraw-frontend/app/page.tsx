@@ -82,7 +82,6 @@ export default function Page() {
     return (
         <div className="relative min-h-screen overflow-x-hidden">
             <WakeServers />
-            <div className="lamp pointer-events-none absolute -top-56 left-1/2 h-[620px] w-[1000px] -translate-x-1/2" />
             <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[900px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
 
             <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-8">
@@ -98,7 +97,7 @@ export default function Page() {
                         </Link>
                         <Link
                             href="/signup"
-                            className="inline-flex h-9 items-center rounded-xl bg-amber-400 px-3.5 text-[13px] font-medium text-ink-950 transition-colors duration-200 hover:bg-amber-300"
+                            className="inline-flex h-9 items-center rounded-xl bg-mark-400 px-3.5 text-[13px] font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300"
                         >
                             Start a board
                         </Link>
@@ -112,7 +111,7 @@ export default function Page() {
                             <h1 className="mt-5 font-display text-[2.75rem] font-semibold leading-[1.05] tracking-[-0.02em] text-chalk-100 sm:text-6xl">
                                 Draw it out.
                                 <br />
-                                <span className="text-amber-400">Together, live.</span>
+                                <span className="text-chalk-500">Together, live.</span>
                             </h1>
                             <p className="mx-auto mt-6 max-w-lg text-[15px] leading-relaxed text-chalk-300">
                                 Shapes, arrows and freehand strokes on an infinite canvas. Send one
@@ -122,7 +121,7 @@ export default function Page() {
                             <div className="mt-9 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
                                 <Link
                                     href="/signup"
-                                    className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-6 text-sm font-medium text-ink-950 shadow-[0_2px_24px_-6px_var(--amber-400)] transition-colors duration-200 hover:bg-amber-300 sm:w-auto"
+                                    className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-mark-400 px-6 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300 sm:w-auto"
                                 >
                                     Start a board
                                     <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -157,7 +156,7 @@ export default function Page() {
                                     className="group bg-ink-950 p-6 transition-colors duration-300 hover:bg-ink-900"
                                 >
                                     <Icon
-                                        className="h-[18px] w-[18px] text-amber-400 transition-transform duration-300 group-hover:-translate-y-0.5"
+                                        className="h-[18px] w-[18px] text-mark-400 transition-transform duration-300 group-hover:-translate-y-0.5"
                                         aria-hidden
                                     />
                                     <h3 className="mb-2 mt-5 font-display text-[15px] font-semibold tracking-tight text-chalk-100">
@@ -205,7 +204,6 @@ export default function Page() {
 
                     <section className="border-t border-ink-800 py-14 sm:py-20">
                         <div className="sheet relative overflow-hidden rounded-2xl border border-ink-700 bg-ink-900 px-6 py-16 text-center sm:py-20">
-                            <div className="lamp pointer-events-none absolute -top-24 left-1/2 h-[320px] w-[560px] -translate-x-1/2" />
                             <div className="grid-paper pointer-events-none absolute inset-0" />
                             <div className="relative">
                                 <h2 className="font-display text-2xl font-semibold tracking-tight text-chalk-100 sm:text-3xl">
@@ -217,7 +215,7 @@ export default function Page() {
                                 </p>
                                 <Link
                                     href="/signup"
-                                    className="group mt-8 inline-flex h-11 items-center gap-2 rounded-xl bg-amber-400 px-6 text-sm font-medium text-ink-950 shadow-[0_2px_24px_-6px_var(--amber-400)] transition-colors duration-200 hover:bg-amber-300"
+                                    className="group mt-8 inline-flex h-11 items-center gap-2 rounded-xl bg-mark-400 px-6 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300"
                                 >
                                     Start drawing — it&apos;s free
                                     <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />

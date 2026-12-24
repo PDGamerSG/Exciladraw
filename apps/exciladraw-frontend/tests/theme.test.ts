@@ -27,7 +27,7 @@ test("light canvas and SVG share readable inks while preserving source styles an
         assert.ok(painted.includes(ink), `canvas paints ${ink}`);
         assert.ok(svg.includes(ink), `SVG exports ${ink}`);
     }
-    assert.ok(svg.includes('fill="#faf9f6"'));
+    assert.ok(svg.includes('fill="#ffffff"'));
     assert.ok(!svg.includes('stroke="#e3e3e8"'));
     const dark = toSvg(shapes, { theme: "dark" })!;
     assert.ok(dark.includes('stroke="#60a5fa"') && dark.includes('fill="#1e3252"'));

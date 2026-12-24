@@ -110,7 +110,7 @@ function Swatch({ color, paint, name, selected, onClick }: {
             aria-pressed={selected}
             className={cn(
                 "relative h-6 w-6 rounded-md border border-ink-600/40 transition-[transform,border-color] duration-150 hover:border-chalk-500",
-                selected && "border-amber-400 ring-2 ring-amber-400/35"
+                selected && "border-mark-400 ring-2 ring-mark-400/35"
             )}
             style={color === "transparent" ? undefined : { backgroundColor: paint }}
         >
@@ -140,8 +140,8 @@ function Palette({ label, colors, value, style, channel, onPick }: {
                     selected={value === color || (color === "#e3e7f0" && value === "#e3e3e8")} onClick={() => onPick(color)} />
             ))}
             <label title="Any colour"
-                className={cn("relative h-6 w-6 cursor-pointer overflow-hidden rounded-md border border-ink-600/40 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-amber-400 hover:border-chalk-500",
-                    !known && "border-amber-400 ring-2 ring-amber-400/35")}
+                className={cn("relative h-6 w-6 cursor-pointer overflow-hidden rounded-md border border-ink-600/40 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-mark-400 hover:border-chalk-500",
+                    !known && "border-mark-400 ring-2 ring-mark-400/35")}
                 style={{ background: known || current === "transparent" ? "conic-gradient(#ff6b6b, #fbbf24, #4ade80, #60a5fa, #a78bfa, #ff6b6b)" : current }}>
                 <input type="color" aria-label={`Any ${label.toLowerCase()} colour`} value={/^#[0-9a-f]{6}$/i.test(current) ? current : "#888888"}
                     onChange={(e) => onPick(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
@@ -162,7 +162,7 @@ function Choice({ selected = false, onClick, label, children, className }: {
             aria-pressed={selected}
             className={cn(
                 "flex h-7 w-9 items-center justify-center rounded-md border border-transparent bg-ink-800 text-chalk-300 transition-[color,background-color,transform] duration-150 hover:bg-ink-750 hover:text-chalk-100 [&_svg]:shrink-0",
-                selected && "border-amber-400/45 bg-amber-400/12 text-amber-300 hover:text-amber-300",
+                selected && "border-mark-400/45 bg-mark-400/12 text-mark-300 hover:text-mark-300",
                 className
             )}
         >

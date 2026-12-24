@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // the canvas fills the window, so a pinch-zoom of the page itself would
   // fight the board's own zoom
-  themeColor: '#0b0d12',
+  themeColor: '#000000',
   colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,

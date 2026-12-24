@@ -27,7 +27,7 @@ function apply() {
     const theme = snapshot().split(":")[1]!;
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0b0d12" : "#f6f5f1");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#fafafa");
 }
 
 function subscribe(onChange: () => void) {

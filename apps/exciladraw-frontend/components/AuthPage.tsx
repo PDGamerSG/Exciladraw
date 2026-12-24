@@ -58,7 +58,6 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
     return (
         <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden px-5 py-16">
             <WakeServers />
-            <div className="lamp pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[760px] -translate-x-1/2" />
             <div className="grid-paper pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
 
             <Link
@@ -152,7 +151,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-mark-400 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                         {loading
@@ -165,7 +164,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
                     {isSignin ? "No account yet? " : "Already have an account? "}
                     <Link
                         href={isSignin ? "/signup" : "/signin"}
-                        className="text-chalk-100 underline decoration-ink-600 underline-offset-4 transition-colors hover:decoration-amber-400"
+                        className="text-chalk-100 underline decoration-ink-600 underline-offset-4 transition-colors hover:decoration-mark-400"
                     >
                         {isSignin ? "Create one" : "Sign in"}
                     </Link>

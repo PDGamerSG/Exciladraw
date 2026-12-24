@@ -95,7 +95,7 @@ function ConnectionNote({ socket }: { socket: BoardConnection }) {
     if (state === "live" || (state === "connecting" && pending === "0")) return null;
     return (
         <div role="status" className="panel pointer-events-auto flex h-9 items-center gap-2 rounded-xl px-3 text-xs text-chalk-300">
-            <CloudOff className="h-3.5 w-3.5 text-amber-400" aria-hidden />
+            <CloudOff className="h-3.5 w-3.5 text-mark-400" aria-hidden />
             <span className="hidden sm:inline">
                 {state === "denied" ? "You can't edit this board"
                     : pending === "0" ? "Reconnecting…"
@@ -316,7 +316,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
 
                 {!ready && shapeCount === 0 && (
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3.5" role="status">
-                        <span className="h-7 w-7 animate-spin rounded-full border-2 border-ink-700 border-t-amber-400" aria-hidden />
+                        <span className="h-7 w-7 animate-spin rounded-full border-2 border-ink-700 border-t-mark-400" aria-hidden />
                         <p className="text-[13px] text-chalk-500">Opening the board</p>
                     </div>
                 )}

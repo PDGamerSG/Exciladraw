@@ -91,7 +91,7 @@ export function ExportDialog({ board, name, hasSelection, onClose }: {
         <Modal open onClose={onClose} title="Export" className="max-w-2xl">
             <div className="grid gap-5 sm:grid-cols-[1fr_260px]">
                 <div className={cn("flex h-56 items-center justify-center overflow-hidden rounded-xl border border-ink-700 p-3 sm:h-72",
-                    look === "dark" ? "bg-[#121212]" : "bg-[#faf9f6]")}>
+                    look === "dark" ? "bg-[#0a0a0a]" : "bg-white")}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- a blob made on this page */}
                     {preview && <img src={preview} alt="Preview of the exported drawing" className="max-h-full max-w-full object-contain" />}
                 </div>

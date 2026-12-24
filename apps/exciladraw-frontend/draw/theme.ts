@@ -3,8 +3,8 @@ import type { ShapeStyle } from "./types";
 export type BoardTheme = "light" | "dark";
 
 export const BOARD_PALETTES = {
-    light: { background: "#faf9f6", grid: "rgba(45,42,36,0.055)", majorGrid: "rgba(45,42,36,0.1)", accent: "#97612b" },
-    dark: { background: "#121212", grid: "rgba(255,255,255,0.04)", majorGrid: "rgba(255,255,255,0.075)", accent: "#ffb35c" },
+    light: { background: "#ffffff", grid: "rgba(0,0,0,0.05)", majorGrid: "rgba(0,0,0,0.09)", accent: "#2563eb" },
+    dark: { background: "#0a0a0a", grid: "rgba(255,255,255,0.045)", majorGrid: "rgba(255,255,255,0.08)", accent: "#60a5fa" },
 } as const;
 
 // Stored inks stay stable across collaborators and file round-trips. Only the

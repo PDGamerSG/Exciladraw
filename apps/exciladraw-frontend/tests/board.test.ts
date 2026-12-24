@@ -63,9 +63,9 @@ test("board inserts, syncs, arranges and undoes a large diagram as whole operati
         assert.equal(parseDocument(board.toDocument(true)).length, 401, "selection survives appearance changes");
         assert.deepEqual(board.getCamera(), cameraBeforeTheme);
         assert.equal(socket.sent.length, 0, "appearance is local to each collaborator");
-        assert.match(board.toSvg()!, /fill="#faf9f6"/);
+        assert.match(board.toSvg()!, /fill="#ffffff"/);
         board.setTheme("dark");
-        assert.match(board.toSvg()!, /fill="#121212"/);
+        assert.match(board.toSvg()!, /fill="#0a0a0a"/);
         board.arrangeSelection("top");
         assert.equal(socket.sent.length, 2, "400 moved shapes split into protocol-sized frames; the one already in line is left out");
         relay();

@@ -88,7 +88,7 @@ export function ImportDialog({ existing, initial, onClose, onDone }: {
                 onDragOver={(e) => { e.preventDefault(); setOver(true); }}
                 onDragLeave={() => setOver(false)}
                 onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); void add(e.dataTransfer.files); }}
-                className={cn("flex flex-wrap items-center justify-center gap-2 rounded-xl border border-dashed border-ink-600 px-4 py-6 transition-colors duration-150", over && "border-amber-400 bg-amber-400/5")}>
+                className={cn("flex flex-wrap items-center justify-center gap-2 rounded-xl border border-dashed border-ink-600 px-4 py-6 transition-colors duration-150", over && "border-mark-400 bg-mark-400/5")}>
                 <button type="button" className={pick} disabled={saving} onClick={() => filesRef.current?.click()}><FileUp className="h-4 w-4" /> Choose files</button>
                 <button type="button" className={pick} disabled={saving} onClick={() => folderRef.current?.click()}><FolderUp className="h-4 w-4" /> Choose a folder</button>
                 <p className="w-full text-center text-xs text-chalk-500">or drop files here</p>
@@ -99,7 +99,7 @@ export function ImportDialog({ existing, initial, onClose, onDone }: {
             </div>
 
             <label className="mt-3 flex items-center gap-2.5 text-[13px] text-chalk-300">
-                <input type="checkbox" checked={split} disabled={saving || items.length > 0} onChange={(e) => setSplit(e.target.checked)} className="h-4 w-4 accent-[var(--amber-400)]" />
+                <input type="checkbox" checked={split} disabled={saving || items.length > 0} onChange={(e) => setSplit(e.target.checked)} className="h-4 w-4 accent-[var(--mark-400)]" />
                 Split a canvas that holds several diagrams
             </label>
 

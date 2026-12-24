@@ -68,7 +68,7 @@ export function Toolbar({
                         onClick={() => setLocked(!locked)}
                         className={cn(
                             "flex h-9 w-8 items-center justify-center rounded-lg text-chalk-500 transition-colors duration-150 hover:bg-ink-750 hover:text-chalk-100",
-                            locked && "text-amber-400 hover:text-amber-300"
+                            locked && "text-mark-400 hover:text-mark-300"
                         )}
                     >
                         {locked ? <Lock className="size-4" /> : <Unlock className="size-4" />}
@@ -95,7 +95,7 @@ export function Toolbar({
                                     "text-chalk-300 hover:bg-ink-750 hover:text-chalk-100",
                                     "[&_svg]:size-[18px] [&_svg]:shrink-0",
                                     active &&
-                                        "bg-amber-400 text-ink-950 shadow-[0_1px_8px_-1px_var(--amber-400)] hover:bg-amber-400 hover:text-ink-950"
+                                        "bg-mark-400 text-ink-950 hover:bg-mark-400 hover:text-ink-950"
                                 )}
                             >
                                 {icon}
