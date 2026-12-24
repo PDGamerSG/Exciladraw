@@ -174,6 +174,17 @@ Build a single app with a [filter](https://turborepo.dev/docs/crafting-your-repo
 pnpm build --filter=exciladraw-frontend
 ```
 
+On Render the global npm folder is read-only, so `npm install -g pnpm` fails.
+Run pnpm through `npx` instead. Build command for each backend, with
+`http-backend` in place of `ws-backend` for the API:
+
+```sh
+npx -y pnpm@9 install --frozen-lockfile --prod=false && npx -y pnpm@9 --filter @repo/db exec prisma generate && npx -y pnpm@9 --filter ws-backend... build
+```
+
+Start command: `node apps/ws-backend/dist/index.js` or
+`node apps/http-backend/dist/index.js`.
+
 ## Type checking and linting
 
 ```sh
