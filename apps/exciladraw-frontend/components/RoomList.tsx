@@ -133,6 +133,15 @@ export function RoomList() {
         return () => clearTimeout(timer);
     }, [router, load]);
 
+    // the board's code is fetched while the list is being looked over, so a
+    // click only has to draw
+    useEffect(() => {
+        const load = () => { void import("@/components/Canvas"); };
+        if (typeof requestIdleCallback === "undefined") { const timer = setTimeout(load, 800); return () => clearTimeout(timer); }
+        const idle = requestIdleCallback(load, { timeout: 2500 });
+        return () => cancelIdleCallback(idle);
+    }, []);
+
     useEffect(() => {
         if (!loading) saveRooms(currentUserId(), rooms);
     }, [rooms, loading]);

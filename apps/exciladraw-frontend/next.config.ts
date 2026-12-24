@@ -9,7 +9,10 @@ const nextConfig: NextConfig = {
   // alongside the app rather than treating it as a prebuilt dependency
   transpilePackages: ["@repo/common"],
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${SERVER_URL}/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${SERVER_URL}/:path*` },
+      { source: "/canvas/:roomId", destination: "/board" },
+    ];
   },
 };
 

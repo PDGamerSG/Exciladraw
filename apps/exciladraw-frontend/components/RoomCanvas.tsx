@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { WS_URL } from "@/config";
 import { BoardConnection } from "@/draw/connection";
 import { api, errorMessage, getToken, isAuthError } from "@/lib/api";
@@ -12,7 +12,17 @@ import { Canvas } from "./Canvas";
 
 export type RoomInfo = { id: number; slug: string; isAdmin: boolean; inviteCode?: string };
 
-export function RoomCanvas({ roomId }: { roomId: string }) {
+const never = () => () => {};
+
+/** Reads the board's id from the address, which the prebuilt page cannot know. */
+export function RoomCanvas() {
+    const pathname = usePathname();
+    const mounted = useSyncExternalStore(never, () => true, () => false);
+    const roomId = mounted ? /^\/canvas\/(\d+)/.exec(pathname)?.[1] : undefined;
+    return roomId ? <OpenBoard key={roomId} roomId={roomId} /> : <div className="h-dvh w-screen bg-board" />;
+}
+
+function OpenBoard({ roomId }: { roomId: string }) {
     const router = useRouter();
     const [connection, setConnection] = useState<BoardConnection | null>(null);
     const [room, setRoom] = useState<RoomInfo | null>(null);
@@ -86,5 +96,5 @@ export function RoomCanvas({ roomId }: { roomId: string }) {
 
     if (!connection) return <div className="h-dvh w-screen bg-board" />;
 
-    return <Canvas key={roomId} roomId={roomId} socket={connection} room={room} onRenamed={(slug) => setRoom((r) => r && { ...r, slug })} />;
+    return <Canvas roomId={roomId} socket={connection} room={room} onRenamed={(slug) => setRoom((r) => r && { ...r, slug })} />;
 }

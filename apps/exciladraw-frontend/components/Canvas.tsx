@@ -133,9 +133,16 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
 
     const name = room ? splitRoomName(room.slug) : null;
 
+    const pageTitle = name && `${name.title} · Exciladraw`;
     useEffect(() => {
-        if (name) document.title = `${name.title} · Exciladraw`;
-    }, [name]);
+        if (!pageTitle) return;
+        const apply = () => { if (document.title !== pageTitle) document.title = pageTitle; };
+        apply();
+        // the page's own title can arrive after the board has been named
+        const observer = new MutationObserver(apply);
+        observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+        return () => observer.disconnect();
+    }, [pageTitle]);
 
     useEffect(() => { lockedRef.current = locked; }, [locked]);
 
