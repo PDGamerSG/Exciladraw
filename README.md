@@ -46,8 +46,9 @@ This Turborepo includes the following apps and packages:
 ### Apps
 
 - `exciladraw-frontend`: the main [Next.js](https://nextjs.org/) app — landing page, auth, rooms and the drawing canvas
-- `http-backend`: an Express API for auth, rooms and persisted strokes
-- `ws-backend`: a WebSocket server that broadcasts strokes to everyone in a room
+- `http-backend`: the Express API for auth, rooms and persisted strokes
+- `ws-backend`: the server that is deployed. It broadcasts strokes to everyone in a
+  room and answers the HTTP API from `http-backend` on the same port
 - `web`: a small Next.js playground app used while prototyping
 
 ### Packages
@@ -113,14 +114,13 @@ Run the app in development:
 pnpm dev:app
 ```
 
-Both backends read `DATABASE_URL` and `JWT_SECRET` from `.env.local` at the root
+The server reads `DATABASE_URL` and `JWT_SECRET` from `.env.local` at the root
 of the repository when it exists.
 
 By default:
 
 - frontend → http://localhost:3000
-- http-backend → http://localhost:3001
-- ws-backend → ws://localhost:8080
+- API and websocket → http://localhost:8080 and ws://localhost:8080
 
 ## Environment variables
 
@@ -128,14 +128,14 @@ By default:
 
 | Variable                   | Default                 | Description               |
 | -------------------------- | ----------------------- | ------------------------- |
-| `NEXT_PUBLIC_HTTP_BACKEND` | `http://localhost:3001` | URL of the HTTP API       |
-| `NEXT_PUBLIC_WS_URL`       | `ws://localhost:8080`   | URL of the WebSocket server |
+| `NEXT_PUBLIC_WS_URL`       | `ws://localhost:8080`   | URL of the server; the HTTP address follows from it |
+| `NEXT_PUBLIC_API_URL`      | same server             | Only needed when the API runs somewhere else |
 
 `apps/http-backend` / `apps/ws-backend`
 
 | Variable       | Default            | Description                             |
 | -------------- | ------------------ | --------------------------------------- |
-| `PORT`         | `3001` / `8080`    | Port to listen on                       |
+| `PORT`         | `8080`             | Port to listen on                       |
 | `CORS_ORIGIN`  | `*`                | Allowed origin for the HTTP API         |
 | `JWT_SECRET`   | —                  | Secret used to sign and verify tokens   |
 | `DATABASE_URL` | —                  | Postgres connection string for Prisma   |
@@ -175,15 +175,13 @@ pnpm build --filter=exciladraw-frontend
 ```
 
 On Render the global npm folder is read-only, so `npm install -g pnpm` fails.
-Run pnpm through `npx` instead. Build command for each backend, with
-`http-backend` in place of `ws-backend` for the API:
+Run pnpm through `npx` instead. Build command:
 
 ```sh
 npx -y pnpm@9 install --frozen-lockfile --prod=false && npx -y pnpm@9 --filter @repo/db exec prisma generate && npx -y pnpm@9 --filter ws-backend... build
 ```
 
-Start command: `node apps/ws-backend/dist/index.js` or
-`node apps/http-backend/dist/index.js`.
+Start command: `node apps/ws-backend/dist/index.js`.
 
 ## Type checking and linting
 
@@ -194,7 +192,7 @@ pnpm lint
 
 ## Health checks
 
-Both backends expose `GET /health`, which returns `{"status":"ok"}` — handy for uptime
+The server exposes `GET /health`, which returns `{"status":"ok"}` — handy for uptime
 pings on platforms that sleep idle services.
 
 ## Changing a password

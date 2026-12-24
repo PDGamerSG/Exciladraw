@@ -4,7 +4,7 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "dev:app": "turbo run dev --filter=exciladraw-frontend --filter=http-backend --filter=ws-backend",
+    "dev:app": "turbo run dev --filter=exciladraw-frontend --filter=ws-backend",
     "db:deploy": "pnpm --filter @repo/db exec prisma migrate deploy",
     "db:status": "pnpm --filter @repo/db exec prisma migrate status",
     "db:generate": "pnpm --filter @repo/db exec prisma generate",
