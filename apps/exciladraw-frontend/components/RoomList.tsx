@@ -3,10 +3,14 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileUp, KeyRound, Loader2, LogOut, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, UserRound } from "lucide-react";
+import { FileUp, Loader2, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Workflow } from "lucide-react";
 import { joinRoomName, splitRoomName } from "@repo/common/types";
-import { api, clearToken, errorMessage, getToken, isAuthError } from "@/lib/api";
-import { clearCache, dropCache } from "@/draw/cache";
+import { api, errorMessage, isAuthError } from "@/lib/api";
+import { dropCache } from "@/draw/cache";
+import { roomNameOf } from "@/draw/library";
+import { fetchRooms, saveRooms, savedRooms, type Room } from "@/lib/rooms";
+import { currentUserId, signOut } from "@/lib/session";
+import type { Shape } from "@/draw/types";
 import { wakeServers } from "@/lib/wake";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -14,21 +18,11 @@ import { Modal } from "@/components/ui/modal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ShareDialog } from "@/components/canvas/ShareDialog";
-import { ThemeControl } from "@/components/ThemeControl";
-import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { DiagramThumb } from "@/components/DiagramThumb";
 import { ImportDialog } from "@/components/ImportDialog";
 import { RenameDialog } from "@/components/RenameDialog";
-import { Wordmark } from "@/components/Wordmark";
-
-type Room = {
-    id: number;
-    slug: string;
-    isAdmin: boolean;
-    memberCount: number;
-    shapeCount: number;
-    inviteCode?: string;
-};
+import { SiteHeader } from "@/components/SiteHeader";
+import { TextDiagramDialog } from "@/components/TextDiagramDialog";
 
 const UNFILED = "Not in a section";
 
@@ -40,14 +34,16 @@ function plural(count: number, one: string, many: string) {
 }
 
 function DiagramCard({ room, onRename, onShare, onRemove }: { room: Room; onRename: () => void; onShare: () => void; onRemove: () => void }) {
+    const router = useRouter();
     const { title } = splitRoomName(room.slug);
+    const href = `/canvas/${room.id}`;
     return (
-        <li className="group relative overflow-hidden rounded-xl border border-ink-800 bg-ink-900 transition-[border-color,transform] duration-200 ease-[var(--ease-out)] focus-within:border-ink-600 hover:border-ink-600">
-            <DiagramThumb roomId={room.id} count={room.shapeCount} />
+        <li onPointerEnter={() => router.prefetch(href)} className="group relative overflow-hidden rounded-xl border border-ink-800 bg-ink-900 transition-[border-color,transform] duration-200 ease-[var(--ease-out)] focus-within:border-ink-600 hover:border-ink-600">
+            <DiagramThumb room={room} />
             <div className="flex items-center gap-2 border-t border-ink-800 py-2.5 pl-3.5 pr-2">
                 <div className="min-w-0 flex-1">
                     {/* the link covers the whole card, and the menu sits above it */}
-                    <Link href={`/canvas/${room.id}`} className="block truncate text-[13px] font-medium text-chalk-100 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-mark-400" title={title}>
+                    <Link href={href} prefetch={false} className="block truncate text-[13px] font-medium text-chalk-100 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-mark-400" title={title}>
                         {title}
                     </Link>
                     <p className="mt-0.5 text-xs text-chalk-500">
@@ -95,43 +91,51 @@ export function RoomList() {
     const [renaming, setRenaming] = useState<Room | null>(null);
     const [confirming, setConfirming] = useState<Room | null>(null);
     const [removing, setRemoving] = useState(false);
-    const [passwordOpen, setPasswordOpen] = useState(false);
     const [importing, setImporting] = useState<{ files?: File[] } | null>(null);
     const searchRef = useRef<HTMLInputElement>(null);
-    const closePassword = useCallback(() => setPasswordOpen(false), []);
+    const [fromText, setFromText] = useState(false);
 
-    const signOut = useCallback(() => {
-        void clearCache();
-        clearToken();
-        router.push("/signin");
+    const leave = useCallback(() => {
+        signOut();
+        router.replace("/signin");
     }, [router]);
 
     const load = useCallback(async () => {
         try {
-            const res = await api.get<{ rooms: Room[] }>("/room");
-            setRooms(res.data.rooms ?? []);
+            setRooms(await fetchRooms());
             setError("");
         } catch (err) {
             // an expired or rejected token should send you back to sign in
             // rather than leaving you on an empty list
-            if (isAuthError(err)) signOut();
+            if (isAuthError(err)) leave();
             else setError(errorMessage(err, "Couldn't load your diagrams."));
         } finally {
             setLoading(false);
         }
-    }, [signOut]);
+    }, [leave]);
 
     useEffect(() => {
-        if (!getToken()) {
-            router.push("/signin");
+        const userId = currentUserId();
+        if (!userId) {
+            router.replace("/signin");
             return;
         }
         wakeServers();
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set once the request answers
+        // last time's list goes up at once and is corrected when the server answers
+        const saved = savedRooms(userId);
+        if (saved) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- storage can only be read in the browser
+            setRooms(saved);
+            setLoading(false);
+        }
         void load();
         const timer = setTimeout(() => setSlow(true), 4000);
         return () => clearTimeout(timer);
     }, [router, load]);
+
+    useEffect(() => {
+        if (!loading) saveRooms(currentUserId(), rooms);
+    }, [rooms, loading]);
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
@@ -191,6 +195,17 @@ export function RoomList() {
         }
     }
 
+    async function createFromText(shapes: Shape[], title: string) {
+        try {
+            const name = roomNameOf({ section: current && current !== UNFILED ? current : "", title: roomName.trim() || title || "Untitled diagram" });
+            const res = await api.post<{ roomId: number }>("/room/import", { name, shapes });
+            router.push(`/canvas/${res.data.roomId}`);
+        } catch (err) {
+            setFromText(false);
+            setError(errorMessage(err, "Couldn't create that diagram. Try again."));
+        }
+    }
+
     async function removeRoom(room: Room) {
         setRemoving(true);
         try {
@@ -205,7 +220,7 @@ export function RoomList() {
         }
     }
 
-    const headerButton = "inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] text-chalk-300 transition-colors duration-150 hover:bg-ink-800 hover:text-chalk-100";
+    const quiet = "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink-700 px-3.5 text-[13px] text-chalk-300 transition-colors duration-150 hover:border-ink-600 hover:bg-ink-850 hover:text-chalk-100";
     const sectionButton = (active: boolean) => cn(
         "flex h-9 shrink-0 items-center justify-between gap-3 rounded-lg px-3 text-left text-[13px] text-chalk-300 transition-colors duration-150 hover:bg-ink-850 hover:text-chalk-100",
         active && "bg-ink-800 text-chalk-100"
@@ -217,41 +232,24 @@ export function RoomList() {
             <div className="relative min-h-dvh"
                 onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
                 onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) setImporting({ files: [...e.dataTransfer.files] }); }}>
-                <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[480px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+                <SiteHeader wide />
 
-                <div className="relative mx-auto w-full max-w-[1400px] px-5 sm:px-8">
-                    <header className="flex h-20 items-center justify-between gap-3">
-                        <Wordmark />
-                        <div className="flex items-center gap-1">
-                            <button type="button" onClick={() => setImporting({})} className={headerButton}>
-                                <FileUp className="h-4 w-4" /> <span className="hidden sm:inline">Import</span>
-                            </button>
-                            <ThemeControl />
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <button type="button" aria-label="Account" className={cn(headerButton, "w-9 justify-center px-0 data-[state=open]:bg-ink-800")}>
-                                        <UserRound className="h-4 w-4" />
-                                    </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" sideOffset={6} className={menuClass}>
-                                    <DropdownMenuItem onSelect={() => setPasswordOpen(true)} className={itemClass}><KeyRound /> Change password</DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={signOut} className={itemClass}><LogOut /> Sign out</DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-8">
+                    <div className="mt-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                        <h1 className="font-display text-2xl font-semibold tracking-tight text-chalk-100">Your diagrams</h1>
+                        <div className="flex flex-wrap gap-2 lg:flex-nowrap">
+                            <button type="button" onClick={() => setImporting({})} className={quiet}><FileUp className="h-4 w-4" /> Import</button>
+                            <button type="button" onClick={() => setFromText(true)} className={quiet}><Workflow className="h-4 w-4" /> From text</button>
+                            <form onSubmit={createRoom} className="flex min-w-0 flex-1 basis-72 gap-2 lg:w-96 lg:flex-none lg:basis-auto">
+                                <Input type="text" aria-label="Name for a new diagram"
+                                    placeholder={current && current !== UNFILED ? `New diagram in ${current}` : "Name a new diagram"}
+                                    value={roomName} onChange={(e) => setRoomName(e.target.value)} minLength={3} maxLength={75} className="h-10 min-w-0" />
+                                <button type="submit" disabled={creating || roomName.trim().length < 3}
+                                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-medium text-primary-foreground transition-[background-color,transform,opacity] duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40">
+                                    {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create
+                                </button>
+                            </form>
                         </div>
-                    </header>
-
-                    <div className="mt-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                        <h1 className="font-display text-[1.75rem] font-semibold tracking-tight text-chalk-100 sm:text-3xl">Your diagrams</h1>
-                        <form onSubmit={createRoom} className="flex w-full gap-2 lg:max-w-md">
-                            <Input type="text" aria-label="Name for a new diagram"
-                                placeholder={current && current !== UNFILED ? `New diagram in ${current}` : "Name a new diagram"}
-                                value={roomName} onChange={(e) => setRoomName(e.target.value)} minLength={3} maxLength={75} />
-                            <button type="submit" disabled={creating || roomName.trim().length < 3}
-                                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
-                                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create
-                            </button>
-                        </form>
                     </div>
 
                     {error && (
@@ -261,8 +259,8 @@ export function RoomList() {
                         </p>
                     )}
 
-                    <div className="mt-8 grid gap-6 pb-20 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-                        <aside className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto">
+                    <div className="mt-7 grid gap-6 pb-20 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+                        <aside className="min-w-0 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5rem)] lg:self-start lg:overflow-y-auto">
                             <div className="relative mb-3">
                                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-chalk-500" aria-hidden />
                                 <input ref={searchRef} type="search" aria-label="Search diagrams" placeholder="Search" value={query}
@@ -329,7 +327,7 @@ export function RoomList() {
                     </div>
                 </div>
 
-                {passwordOpen && <ChangePasswordDialog onClose={closePassword} />}
+                {fromText && <TextDiagramDialog action="Create diagram" onSubmit={createFromText} onClose={() => setFromText(false)} />}
                 {importing && (
                     <ImportDialog existing={rooms.map((room) => room.slug)} initial={importing.files} onClose={() => setImporting(null)} onDone={load} />
                 )}

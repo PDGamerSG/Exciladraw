@@ -38,8 +38,15 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
     });
 }
 
-export const readCache = (roomId: string) => run<Shape[]>("readonly", (store) => store.get(roomId));
-export const writeCache = (roomId: string, shapes: Shape[]) => run("readwrite", (store) => store.put(shapes, roomId));
+/** `revision` is the server's fingerprint of what is drawn, when it is known. */
+export type CachedBoard = { shapes: Shape[]; revision?: string };
+
+export async function readCache(roomId: string): Promise<CachedBoard | undefined> {
+    const entry = await run<CachedBoard | Shape[]>("readonly", (store) => store.get(roomId));
+    return Array.isArray(entry) ? { shapes: entry } : entry;
+}
+export const writeCache = (roomId: string, shapes: Shape[], revision?: string) =>
+    run("readwrite", (store) => store.put({ shapes, revision } satisfies CachedBoard, roomId));
 export const dropCache = (roomId: string) => run("readwrite", (store) => store.delete(roomId));
 /** Signing out must not leave private boards readable on a shared computer. */
 export const clearCache = () => run("readwrite", (store) => store.clear());

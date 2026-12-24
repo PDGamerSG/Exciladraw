@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { newShapeId, type Shape } from "./types";
 
-type ChatRow = { id: number; shapeId: string | null; message: string };
+export type ChatRow = { id: number; shapeId: string | null; message: string };
 
 /**
  * Replays a room's stored strokes. Rows are the source of truth for a shape's
@@ -10,8 +10,11 @@ type ChatRow = { id: number; shapeId: string | null; message: string };
  */
 export async function getExistingShapes(roomId: string): Promise<Shape[]> {
     const res = await api.get<{ messages: ChatRow[] }>(`/chats/${roomId}`);
-    const messages = res.data.messages ?? [];
+    return shapesFromRows(res.data.messages ?? []);
+}
 
+/** Turns stored rows into shapes, oldest first. */
+export function shapesFromRows(messages: ChatRow[]): Shape[] {
     const shapes: Shape[] = [];
     const seen = new Set<string>();
 

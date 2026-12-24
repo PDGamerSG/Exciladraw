@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WS_URL } from "@/config";
 import { BoardConnection } from "@/draw/connection";
-import { api, clearToken, errorMessage, getToken, isAuthError } from "@/lib/api";
+import { api, errorMessage, getToken, isAuthError } from "@/lib/api";
+import { savedRooms } from "@/lib/rooms";
+import { currentUserId, signOut } from "@/lib/session";
 import { Canvas } from "./Canvas";
 
 export type RoomInfo = { id: number; slug: string; isAdmin: boolean; inviteCode?: string };
@@ -20,6 +22,10 @@ export function RoomCanvas({ roomId }: { roomId: string }) {
     // titled and shared without the websocket having to carry that
     useEffect(() => {
         let cancelled = false;
+        // the diagrams page already knew the name, so the bar need not wait for it
+        const known = savedRooms(currentUserId())?.find((r) => String(r.id) === roomId);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- storage can only be read in the browser
+        if (known) setRoom((r) => r ?? known);
         api
             .get<{ room: RoomInfo }>(`/room/${roomId}`)
             .then((res) => {
@@ -28,7 +34,7 @@ export function RoomCanvas({ roomId }: { roomId: string }) {
             .catch((err) => {
                 if (cancelled) return;
                 if (isAuthError(err)) {
-                    clearToken();
+                    signOut();
                     router.push("/signin");
                     return;
                 }
@@ -44,7 +50,7 @@ export function RoomCanvas({ roomId }: { roomId: string }) {
     }, [roomId, router]);
 
     useEffect(() => {
-        if (!getToken()) {
+        if (!currentUserId()) {
             router.push("/signin");
             return;
         }
@@ -53,7 +59,7 @@ export function RoomCanvas({ roomId }: { roomId: string }) {
             return token && `${WS_URL}?token=${encodeURIComponent(token)}`;
         }, roomId);
         const onState = () => {
-            if (next.state === "denied" && !getToken()) router.push("/signin");
+            if (next.state === "denied" && !currentUserId()) router.push("/signin");
         };
         next.addEventListener("state", onState);
         // eslint-disable-next-line react-hooks/set-state-in-effect -- the socket exists only while mounted

@@ -57,7 +57,7 @@ export function Toolbar({
             role="toolbar"
             aria-label="Drawing tools"
             aria-orientation="horizontal"
-            className="panel pointer-events-auto flex min-w-max items-center gap-0.5 rounded-xl p-1"
+            className="flex min-w-max items-center gap-0.5"
         >
             <Tooltip>
                 <TooltipTrigger asChild>
@@ -67,7 +67,7 @@ export function Toolbar({
                         aria-pressed={locked}
                         onClick={() => setLocked(!locked)}
                         className={cn(
-                            "flex h-9 w-8 items-center justify-center rounded-lg text-chalk-500 transition-colors duration-150 hover:bg-ink-750 hover:text-chalk-100",
+                            "hidden h-9 w-8 items-center justify-center rounded-lg text-chalk-500 sm:flex transition-colors duration-150 hover:bg-ink-750 hover:text-chalk-100",
                             locked && "text-mark-400 hover:text-mark-300"
                         )}
                     >
@@ -79,7 +79,7 @@ export function Toolbar({
                     <kbd className="ml-2 font-mono text-[10px] text-chalk-500">Q</kbd>
                 </TooltipContent>
             </Tooltip>
-            <span className="mx-0.5 h-5 w-px bg-ink-700" aria-hidden />
+            <span className="mx-0.5 hidden h-5 w-px bg-ink-700 sm:block" aria-hidden />
             {TOOLS.map(({ tool, icon, label, digit, letter }) => {
                 const active = selectedTool === tool;
                 return (
@@ -102,7 +102,7 @@ export function Toolbar({
                                 <span
                                     aria-hidden
                                     className={cn(
-                                        "pointer-events-none absolute bottom-0.5 right-1 font-mono text-[9px] leading-none",
+                                        "pointer-events-none absolute bottom-0.5 right-1 hidden font-mono sm:block text-[9px] leading-none",
                                         active ? "text-ink-950/55" : "text-chalk-500"
                                     )}
                                 >

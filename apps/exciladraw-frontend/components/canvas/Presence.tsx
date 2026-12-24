@@ -24,7 +24,7 @@ export function Presence({ peers }: { peers: Peer[] }) {
     const overflow = peers.length - shown.length;
 
     return (
-        <div className="panel pointer-events-auto flex items-center gap-2 rounded-xl px-2.5 py-1.5">
+        <div className="hidden items-center gap-2 px-1.5 sm:flex">
             <span className="relative flex h-1.5 w-1.5" aria-hidden>
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pen-green opacity-60" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-pen-green" />

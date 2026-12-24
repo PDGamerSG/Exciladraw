@@ -1,3 +1,4 @@
+import { textFromDiagram } from "@repo/common/diagram";
 import { ShapeSchema } from "@repo/common/types";
 import { arrangeShapes, type Arrangement } from "./arrange";
 import { readCache, writeCache } from "./cache";
@@ -127,6 +128,9 @@ export class Board {
     private height = 0;
     private dpr = 1;
 
+    /** How much of the window the bars cover, so nothing is framed behind them. */
+    private insets = { top: 0, bottom: 0 };
+
     private theme: BoardTheme = "dark";
     private gridVisible = true;
 
@@ -245,7 +249,8 @@ export class Board {
     private async loadShapes() {
         let answered = false;
         // the copy from last time goes up while the server is still answering
-        const cached = readCache(this.roomId).then((shapes) => {
+        const cached = readCache(this.roomId).then((entry) => {
+            const shapes = entry?.shapes;
             if (answered || this.destroyed || !shapes?.length) return;
             this.setShapes(shapes);
             this.zoomToFit();
@@ -340,6 +345,10 @@ export class Board {
         this.requestRender();
     }
 
+    setInsets(insets: { top: number; bottom: number }) {
+        this.insets = insets;
+    }
+
     setGrid(visible: boolean) {
         this.gridVisible = visible;
         this.requestRender();
@@ -431,17 +440,16 @@ export class Board {
             this.resetView();
             return;
         }
-        // leaves the toolbar and the zoom controls clear of the drawing
-        const padding = Math.min(150, this.width * 0.12);
-        const clearance = 150;
+        const { top, bottom } = this.insets;
+        const room = { width: this.width - Math.min(120, this.width * 0.1), height: this.height - top - bottom - 48 };
         const width = Math.max(bounds.maxX - bounds.minX, 1);
         const height = Math.max(bounds.maxY - bounds.minY, 1);
-        const fit = Math.min(Math.max(this.width - padding, 80) / width, Math.max(this.height - clearance, 80) / height, 1);
+        const fit = Math.min(Math.max(room.width, 80) / width, Math.max(room.height, 80) / height, 1);
         const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fit));
         this.camera = {
             zoom,
             scrollX: this.width / 2 - ((bounds.minX + bounds.maxX) / 2) * zoom,
-            scrollY: this.height / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom
+            scrollY: (top + this.height - bottom) / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom
         };
         this.emitCamera();
         this.requestRender();
@@ -485,7 +493,7 @@ export class Board {
         if (!this.loaded) throw new Error("Wait for the board to finish loading.");
         if (this.socket.readyState !== WebSocket.OPEN) throw new Error("Reconnect before inserting a diagram.");
         const center = this.toWorld({ x: this.width / 2, y: this.height / 2 });
-        const copies = prepareInsertion(shapes, at ?? center);
+        const copies = prepareInsertion(shapes, at ?? this.freeSpot(shapes, center));
         if (!copies.length) return;
         this.setTool("select");
         this.edit([], copies);
@@ -493,6 +501,16 @@ export class Board {
         const bounds = boundsOf(copies)!, view = this.viewportBounds();
         // something that already fits where it landed needs no camera move
         if (bounds.minX < view.minX || bounds.maxX > view.maxX || bounds.minY < view.minY || bounds.maxY > view.maxY) this.zoomToFit();
+    }
+
+    /** The middle of the view, or beside the drawing when that spot is taken. */
+    private freeSpot(shapes: Shape[], center: Point): Point {
+        const size = boundsOf(shapes), taken = boundsOf(this.shapes);
+        if (!size || !taken) return center;
+        const width = size.maxX - size.minX, height = size.maxY - size.minY;
+        const here = { minX: center.x - width / 2, maxX: center.x + width / 2, minY: center.y - height / 2, maxY: center.y + height / 2 };
+        if (!this.shapes.some((shape) => boundsIntersect(shapeBounds(shape), here))) return center;
+        return { x: taken.maxX + 100 + width / 2, y: (taken.minY + taken.maxY) / 2 };
     }
 
     group() {
@@ -540,6 +558,21 @@ export class Board {
     toDocument(selectionOnly = false) {
         if (!this.loaded) throw new Error("Wait for the board to finish loading.");
         return serializeDocument(this.exported(selectionOnly));
+    }
+
+    /** The board as Mermaid text, for pasting into a document or a chat. */
+    toText(selectionOnly = false) {
+        return textFromDiagram(this.exported(selectionOnly));
+    }
+
+    /** Runs a change over the whole board and keeps it as one undo step. */
+    transform(change: (shapes: Shape[]) => Shape[]) {
+        const after = change(this.shapes);
+        const kept = new Map(after.map((shape) => [shape.id, shape]));
+        const before = this.shapes.filter((shape) => kept.get(shape.id) !== shape);
+        const next = after.filter((shape) => this.byId.get(shape.id) !== shape);
+        this.edit(before, next);
+        this.emitSelection();
     }
 
     toExcalidraw(selectionOnly = false) {

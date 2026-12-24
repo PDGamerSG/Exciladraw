@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { ArrowLeft, Download, FolderOpen, Grid3x3, Keyboard, LayoutTemplate, LogOut, Menu, Pencil, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, ClipboardList, FolderOpen, Grid3x3, Keyboard, LayoutTemplate, Menu, Pencil, Save, Trash2, Workflow } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -21,6 +21,8 @@ export function BoardMenu({
     onToggleGrid,
     gridVisible,
     onTemplates,
+    onFromText,
+    onCopyText,
     onImport,
     onSave,
     onSaveSelection,
@@ -28,7 +30,6 @@ export function BoardMenu({
     ready,
     onClearBoard,
     onShowShortcuts,
-    onSignOut,
     canClear,
 }: {
     onExport: () => void;
@@ -37,6 +38,8 @@ export function BoardMenu({
     onToggleGrid: () => void;
     gridVisible: boolean;
     onTemplates: () => void;
+    onFromText: () => void;
+    onCopyText: () => void;
     onImport: () => void;
     onSave: () => void;
     onSaveSelection: () => void;
@@ -44,7 +47,6 @@ export function BoardMenu({
     ready: boolean;
     onClearBoard: () => void;
     onShowShortcuts: () => void;
-    onSignOut: () => void;
     canClear: boolean;
 }) {
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -58,7 +60,7 @@ export function BoardMenu({
                             ref={triggerRef}
                             type="button"
                             aria-label="Board menu"
-                            className="panel pointer-events-auto flex h-9 w-9 items-center justify-center rounded-xl text-chalk-300 transition-colors duration-150 hover:text-chalk-100"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-chalk-300 transition-colors duration-150 hover:bg-ink-800 hover:text-chalk-100 data-[state=open]:bg-ink-800"
                         >
                             <Menu className="h-[18px] w-[18px]" />
                         </button>
@@ -90,6 +92,9 @@ export function BoardMenu({
                 <DropdownMenuItem onSelect={() => { pendingDialog.current = onTemplates; }} disabled={!ready} className={itemClass}>
                     <LayoutTemplate /> Browse templates
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { pendingDialog.current = onFromText; }} disabled={!ready} className={itemClass}>
+                    <Workflow /> Diagram from text
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onImport} disabled={!ready} className={itemClass}>
                     <FolderOpen /> Open a drawing
                 </DropdownMenuItem>
@@ -101,6 +106,9 @@ export function BoardMenu({
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => { pendingDialog.current = onExport; }} disabled={!ready || !canClear} className={itemClass}>
                     <Download /> Export image
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onCopyText} disabled={!ready || !canClear} className={itemClass}>
+                    <ClipboardList /> Copy as text
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="my-1.5 bg-ink-700" />
                 {onRename && (
@@ -125,10 +133,6 @@ export function BoardMenu({
                 >
                     <Trash2 />
                     Erase everything
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onSignOut} className={itemClass}>
-                    <LogOut />
-                    Sign out
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>

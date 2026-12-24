@@ -17,8 +17,7 @@ const actions = [
 
 export function ArrangePanel({ count, onArrange }: { count: number; onArrange: (action: Arrangement) => void }) {
     return (
-        <section aria-label="Arrange selection" className="panel pointer-events-auto mt-2 rounded-xl p-3">
-            <h2 className="eyebrow mb-2">Arrange</h2>
+        <section aria-label="Arrange selection">
             <div className="grid grid-cols-4 gap-1">
                 {actions.map(({ action, label, icon: Icon }) => (
                     <Tooltip key={action}>

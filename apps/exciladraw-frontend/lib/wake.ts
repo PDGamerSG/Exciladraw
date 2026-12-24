@@ -10,5 +10,5 @@ let woken = false;
 export function wakeServers() {
     if (woken) return;
     woken = true;
-    fetch(`${HTTP_BACKEND}/health`, { mode: "no-cors", cache: "no-store" }).catch(() => { woken = false; });
+    fetch(`${HTTP_BACKEND}/health`, { cache: "no-store" }).catch(() => { woken = false; });
 }

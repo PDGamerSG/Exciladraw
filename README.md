@@ -21,6 +21,27 @@ pnpm --filter exciladraw-frontend bundle-diagrams mine.library.json ~/Projects "
 it into separate ones. `*.library.json` is ignored by git, because these files
 hold your own drawings.
 
+## Working with agents
+
+Claude or any MCP assistant can list, read, draw and edit diagrams. Make a key
+under **Account > Agent access**, which also gives the command to run:
+
+```sh
+claude mcp add --transport http exciladraw https://exciladraw.pallabdas.me/api/mcp --header "Authorization: Bearer <key>"
+```
+
+Diagrams travel as Mermaid flowchart text, so an agent never works out a
+coordinate. `edit_diagram` changes one while leaving its layout alone, and open
+boards update as it happens. The same operations are plain HTTP under
+`/diagrams`, and `window.exciladraw` on an open board. See `/agents` on the site
+or [llms.txt](apps/exciladraw-frontend/public/llms.txt).
+
+Agent keys cannot delete diagrams or touch the account. They are signed rather
+than stored, and stop working when the password changes.
+
+People have the same tool: **From text** on the diagrams page, and **Diagram
+from text** and **Copy as text** in a board's menu.
+
 ## Diagram tools
 
 - Hand-drawn or clean lines, Excalifont lettering, hatched fills, dashed strokes
@@ -78,7 +99,8 @@ POST /room              create a board (you become its first member)
 POST /room/import       create a board that already holds its shapes
 PATCH /room/:id         rename it, or move it to another section
 POST /room/join         redeem an invite code
-GET  /room              boards you are a member of
+GET  /room              boards you are a member of, each with a fingerprint of its contents
+GET  /room/contents     the strokes on several boards at once (?ids=1,2,3)
 GET  /room/:id          one board, with its invite code if you own it
 DELETE /room/:id        owner deletes it; anyone else leaves it
 GET  /chats/:roomId     the strokes on a board, oldest first
@@ -131,6 +153,9 @@ By default:
 | `NEXT_PUBLIC_WS_URL`       | `ws://localhost:8080`   | URL of the server; the HTTP address follows from it |
 | `NEXT_PUBLIC_API_URL`      | same server             | Only needed when the API runs somewhere else |
 
+The site passes `/api/*` on to the server, so the browser never has to ask for
+cross-origin permission before a request.
+
 `apps/http-backend` / `apps/ws-backend`
 
 | Variable       | Default            | Description                             |
@@ -139,6 +164,7 @@ By default:
 | `CORS_ORIGIN`  | `*`                | Allowed origin for the HTTP API         |
 | `JWT_SECRET`   | —                  | Secret used to sign and verify tokens   |
 | `DATABASE_URL` | —                  | Postgres connection string for Prisma   |
+| `SITE_URL`     | the live site in production | Used in the links agents are given |
 
 ## Build
 

@@ -1,6 +1,4 @@
-import Link from "next/link";
 import {
-    ArrowRight,
     Circle,
     Diamond,
     Eraser,
@@ -19,7 +17,8 @@ import {
     Users,
 } from "lucide-react";
 import { HeroSheet } from "@/components/HeroSheet";
-import { ThemeControl } from "@/components/ThemeControl";
+import { HomeActions } from "@/components/HomeActions";
+import { SiteHeader } from "@/components/SiteHeader";
 import { WakeServers } from "@/components/WakeServers";
 import { Wordmark } from "@/components/Wordmark";
 
@@ -82,27 +81,10 @@ export default function Page() {
     return (
         <div className="relative min-h-screen overflow-x-hidden">
             <WakeServers />
+            <SiteHeader />
             <div className="grid-paper pointer-events-none absolute inset-x-0 top-0 h-[900px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
 
             <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-8">
-                <header className="flex h-20 items-center justify-between">
-                    <Wordmark />
-                    <nav className="flex items-center gap-1.5">
-                        <ThemeControl />
-                        <Link
-                            href="/room"
-                            className="inline-flex h-9 items-center rounded-xl px-3.5 text-[13px] text-chalk-300 transition-colors duration-200 hover:bg-ink-800 hover:text-chalk-100"
-                        >
-                            Your diagrams
-                        </Link>
-                        <Link
-                            href="/signup"
-                            className="inline-flex h-9 items-center rounded-xl bg-mark-400 px-3.5 text-[13px] font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300"
-                        >
-                            Start a board
-                        </Link>
-                    </nav>
-                </header>
 
                 <main>
                     <section className="pb-12 pt-10 sm:pb-16 sm:pt-16">
@@ -118,21 +100,7 @@ export default function Page() {
                                 link and your whole team is sketching on the same board, every
                                 stroke arriving as it&apos;s drawn.
                             </p>
-                            <div className="mt-9 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-                                <Link
-                                    href="/signup"
-                                    className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-mark-400 px-6 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300 sm:w-auto"
-                                >
-                                    Start a board
-                                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                                </Link>
-                                <Link
-                                    href="/room"
-                                    className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-ink-700 px-6 text-sm text-chalk-300 transition-colors duration-200 hover:border-ink-600 hover:bg-ink-850 hover:text-chalk-100 sm:w-auto"
-                                >
-                                    Open your diagrams
-                                </Link>
-                            </div>
+                            <HomeActions />
                         </div>
 
                         <div
@@ -213,13 +181,7 @@ export default function Page() {
                                     Make an account, name a board, send the link. That&apos;s the whole
                                     setup.
                                 </p>
-                                <Link
-                                    href="/signup"
-                                    className="group mt-8 inline-flex h-11 items-center gap-2 rounded-xl bg-mark-400 px-6 text-sm font-medium text-ink-950 transition-colors duration-200 hover:bg-mark-300"
-                                >
-                                    Start drawing — it&apos;s free
-                                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                                </Link>
+                                <HomeActions closing />
                             </div>
                         </div>
                     </section>

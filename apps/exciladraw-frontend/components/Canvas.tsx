@@ -1,17 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
-import { CloudOff, LayoutTemplate, Share2 } from "lucide-react";
+import Link from "next/link";
+import { CloudOff, Download, LayoutTemplate, Share2, Workflow } from "lucide-react";
 import { toast } from "sonner";
+import { diagramFromText, editDiagram, type DiagramEdit } from "@repo/common/diagram";
 import { splitRoomName } from "@repo/common/types";
 import { Board, type Peer, type Tool, type TextEditRequest } from "@/draw/Board";
 import type { BoardConnection } from "@/draw/connection";
-import { clearCache } from "@/draw/cache";
 import { DEFAULT_STYLE, DEFAULT_TOOL_OPTIONS, NEW_SHAPE_STYLE, type Shape, type ShapeStyle, type ToolOptions } from "@/draw/types";
 import { MAX_DOCUMENT_BYTES, parseDocument } from "@/draw/document";
 import type { BoardTemplate } from "@/draw/templates";
-import { clearToken } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Toolbar } from "./canvas/Toolbar";
@@ -23,10 +22,12 @@ import { ShareDialog } from "./canvas/ShareDialog";
 import { ShortcutsDialog } from "./canvas/ShortcutsDialog";
 import { TextEditor } from "./canvas/TextEditor";
 import { TemplateDialog } from "./canvas/TemplateDialog";
-import { ArrangePanel } from "./canvas/ArrangePanel";
 import { ExportDialog, download } from "./canvas/ExportDialog";
 import { RenameDialog } from "./RenameDialog";
+import { AccountMenu } from "./AccountMenu";
+import { TextDiagramDialog } from "./TextDiagramDialog";
 import { ThemeControl } from "./ThemeControl";
+import { Mark } from "./Wordmark";
 import type { RoomInfo } from "./RoomCanvas";
 
 export type { Tool };
@@ -94,9 +95,9 @@ function ConnectionNote({ socket }: { socket: BoardConnection }) {
 
     if (state === "live" || (state === "connecting" && pending === "0")) return null;
     return (
-        <div role="status" className="panel pointer-events-auto flex h-9 items-center gap-2 rounded-xl px-3 text-xs text-chalk-300">
+        <div role="status" className="flex h-9 items-center gap-2 whitespace-nowrap px-1.5 text-xs text-chalk-300">
             <CloudOff className="h-3.5 w-3.5 text-mark-400" aria-hidden />
-            <span className="hidden sm:inline">
+            <span className="hidden xl:inline">
                 {state === "denied" ? "You can't edit this board"
                     : pending === "0" ? "Reconnecting…"
                         : `${state === "connecting" ? "Connecting" : "Offline"}, ${pending} ${pending === "1" ? "change" : "changes"} waiting`}
@@ -111,7 +112,6 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
     room: RoomInfo | null;
     onRenamed: (name: string) => void;
 }) {
-    const router = useRouter();
     const { theme } = useTheme();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const importRef = useRef<HTMLInputElement>(null);
@@ -128,7 +128,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
     const [pen, setPen] = useState<Pen>({ style: NEW_SHAPE_STYLE, options: DEFAULT_TOOL_OPTIONS, grid: true });
     const [shapeCount, setShapeCount] = useState(0);
     const [ready, setReady] = useState(false);
-    const [dialog, setDialog] = useState<"share" | "shortcuts" | "templates" | "export" | "rename" | null>(null);
+    const [dialog, setDialog] = useState<"share" | "shortcuts" | "templates" | "export" | "rename" | "text" | null>(null);
     const closeDialog = useCallback(() => setDialog(null), []);
 
     const name = room ? splitRoomName(room.slug) : null;
@@ -166,7 +166,11 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
         setPen(saved);
         setBoard(next);
 
-        const resize = () => next.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+        const resize = () => {
+            // the tools drop to a second row when there is no room beside the name
+            next.setInsets({ top: (window.innerWidth < 1024 ? 104 : 56) + 52, bottom: 60 });
+            next.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+        };
         resize();
         window.addEventListener("resize", resize);
 
@@ -260,11 +264,34 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
         setDialog(null);
     }
 
-    function signOut() {
-        void clearCache();
-        clearToken();
-        router.push("/signin");
+    function copyText() {
+        navigator.clipboard.writeText(board?.toText(selection.length > 0) ?? "")
+            .then(() => toast("Copied as Mermaid text."), () => toast.error("This browser blocked the clipboard."));
     }
+
+    function addFromText(shapes: Shape[]) {
+        try {
+            board?.insertShapes(shapes);
+            setSelectedTool("select");
+            setDialog(null);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not add this diagram.");
+        }
+    }
+
+    // an assistant driving this page can work in words instead of by dragging
+    useEffect(() => {
+        if (!board || !ready) return;
+        const tools = {
+            help: "read() returns the board as Mermaid text. draw(text) adds a flowchart. edit([{op:'set_text'|'remove'|'connect'|'disconnect'|'add_box', ...}]) changes it in place. shapes() returns the raw shapes.",
+            read: () => board.toText(),
+            draw: (text: string) => { board.insertShapes(diagramFromText(text)); return board.toText(); },
+            edit: (edits: DiagramEdit[]) => { board.transform((shapes) => editDiagram(shapes, edits)); return board.toText(); },
+            shapes: () => JSON.parse(board.toDocument()).shapes as Shape[],
+        };
+        Object.assign(window, { exciladraw: tools });
+        return () => { delete (window as { exciladraw?: unknown }).exciladraw; };
+    }, [board, ready]);
 
     // with something selected the panel shows that shape's own settings, and
     // otherwise what the next one will be drawn with
@@ -330,6 +357,10 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                                 className="pointer-events-auto mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover">
                                 <LayoutTemplate className="h-4 w-4" /> Start from a template
                             </button>
+                            <button type="button" onClick={() => setDialog("text")}
+                                className="pointer-events-auto ml-2 mt-2 inline-flex h-10 items-center gap-2 rounded-xl border border-ink-700 bg-ink-900 px-4 text-sm text-chalk-100 transition-colors duration-150 hover:border-ink-600 hover:bg-ink-850">
+                                <Workflow className="h-4 w-4" /> Write it as text
+                            </button>
                         </div>
                     </div>
                 )}
@@ -348,61 +379,71 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                     />
                 )}
 
-                {/* Top row: board controls left, tools centred, the room right. */}
-                <div className="pointer-events-none fixed inset-x-3 top-3 flex items-start justify-between gap-3 sm:inset-x-4 sm:top-4">
-                    <div className="flex min-w-0 items-center gap-2">
-                        <BoardMenu
-                            onExport={() => setDialog("export")}
-                            onRename={room?.isAdmin ? () => setDialog("rename") : undefined}
-                            onToggleGrid={() => changePen({ grid: !pen.grid })}
-                            gridVisible={pen.grid}
-                            onTemplates={() => setDialog("templates")}
-                            onImport={() => importRef.current?.click()}
-                            onSave={() => saveBoard()}
-                            onSaveSelection={() => saveBoard(true)}
-                            canSaveSelection={selection.length > 0}
-                            ready={ready}
-                            onClearBoard={() => board?.clearBoard()}
-                            onShowShortcuts={() => setDialog("shortcuts")}
-                            onSignOut={signOut}
-                            canClear={shapeCount > 0}
-                        />
-                        {name && (
-                            <p className="hidden max-w-[16vw] truncate px-1 text-[13px] text-chalk-100 xl:block" title={room!.slug}>
-                                {name.section && <span className="text-chalk-500">{name.section} / </span>}{name.title}
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="absolute left-1/2 top-12 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 overflow-x-auto lg:top-0 lg:max-w-none">
-                        <Toolbar selectedTool={selectedTool} setSelectedTool={setSelectedTool} locked={locked} setLocked={setLocked} />
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        <ConnectionNote socket={socket} />
-                        <Presence peers={peers} />
-                        <ThemeControl className="panel" />
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-label="Share board"
-                                    onClick={() => setDialog("share")}
-                                    className="pointer-events-auto inline-flex h-9 items-center gap-2 rounded-xl bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-hover"
-                                >
-                                    <Share2 className="h-3.5 w-3.5" />
-                                    <span className="hidden sm:inline">Share</span>
+                {/* One bar holds everything about the board: what it is on the left,
+                    what you draw with in the middle, who and where to on the right. */}
+                <header className="fixed inset-x-0 top-0 z-20 border-b border-ink-800 bg-ink-950">
+                    <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 sm:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+                        <div className="flex min-w-0 items-center gap-1">
+                            <Link href="/room" aria-label="Your diagrams" title="Your diagrams" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-chalk-100 transition-colors duration-150 hover:bg-ink-800">
+                                <Mark className="h-[22px] w-[22px]" />
+                            </Link>
+                            <BoardMenu
+                                onExport={() => setDialog("export")}
+                                onRename={room?.isAdmin ? () => setDialog("rename") : undefined}
+                                onToggleGrid={() => changePen({ grid: !pen.grid })}
+                                gridVisible={pen.grid}
+                                onTemplates={() => setDialog("templates")}
+                                onFromText={() => setDialog("text")}
+                                onCopyText={copyText}
+                                onImport={() => importRef.current?.click()}
+                                onSave={() => saveBoard()}
+                                onSaveSelection={() => saveBoard(true)}
+                                canSaveSelection={selection.length > 0}
+                                ready={ready}
+                                onClearBoard={() => board?.clearBoard()}
+                                onShowShortcuts={() => setDialog("shortcuts")}
+                                canClear={shapeCount > 0}
+                            />
+                            {name && (
+                                <button type="button" disabled={!room?.isAdmin} onClick={() => setDialog("rename")} title={room?.isAdmin ? `Rename ${name.title}` : name.title}
+                                    className="flex h-9 min-w-0 flex-col justify-center rounded-lg px-2 text-left transition-colors duration-150 enabled:hover:bg-ink-800">
+                                    <span className="w-full truncate text-[13px] font-medium leading-tight text-chalk-100">{name.title}</span>
+                                    {name.section && <span className="w-full truncate text-[11px] leading-tight text-chalk-500">{name.section}</span>}
                                 </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">Invite people to this board</TooltipContent>
-                        </Tooltip>
-                    </div>
-                </div>
+                            )}
+                        </div>
 
-                {/* The style panel sits under the board controls, out of the way
-                    of the drawing area but always reachable. */}
+                        <div className="hidden lg:block">
+                            <Toolbar selectedTool={selectedTool} setSelectedTool={setSelectedTool} locked={locked} setLocked={setLocked} />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1">
+                            <ConnectionNote socket={socket} />
+                            <Presence peers={peers} />
+                            <ThemeControl className="hidden rounded-lg sm:inline-flex" />
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <button type="button" aria-label="Export" onClick={() => setDialog("export")} disabled={!ready || !shapeCount}
+                                        className="hidden h-9 w-9 items-center justify-center rounded-lg text-chalk-300 transition-colors duration-150 hover:bg-ink-800 hover:text-chalk-100 disabled:opacity-40 sm:flex">
+                                        <Download className="h-4 w-4" />
+                                    </button>
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom">Export</TooltipContent>
+                            </Tooltip>
+                            <button type="button" aria-label="Share board" onClick={() => setDialog("share")}
+                                className="mx-1 inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-hover">
+                                <Share2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Share</span>
+                            </button>
+                            <AccountMenu />
+                        </div>
+                    </div>
+                    <div className="flex h-12 items-center overflow-x-auto border-t border-ink-800 px-1.5 [scrollbar-width:none] lg:hidden">
+                        <div className="mx-auto"><Toolbar selectedTool={selectedTool} setSelectedTool={setSelectedTool} locked={locked} setLocked={setLocked} /></div>
+                    </div>
+                </header>
+
                 {scope && !textEdit && (
-                    <div className="fixed left-3 top-28 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-xl sm:left-4 lg:top-[4.25rem] lg:max-h-[calc(100dvh-8.5rem)]">
+                    <div className="pointer-events-none fixed inset-x-2 top-[6.75rem] z-10 flex justify-center lg:top-16">
                         <StylePanel
                             style={shown.style}
                             options={shown.options}
@@ -418,9 +459,9 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                                 remove: () => board?.deleteSelection(),
                                 group: () => board?.group(),
                                 ungroup: () => board?.ungroup(),
+                                arrange: (action) => board?.arrangeSelection(action),
                             }}
                         />
-                        {selectedCount >= 2 && <ArrangePanel count={selectedCount} onArrange={(action) => board?.arrangeSelection(action)} />}
                     </div>
                 )}
 
@@ -449,6 +490,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                 <ShareDialog open={dialog === "share"} onClose={closeDialog} inviteCode={room?.inviteCode} roomName={name?.title} />
                 <ShortcutsDialog open={dialog === "shortcuts"} onClose={closeDialog} />
                 <TemplateDialog open={dialog === "templates"} onClose={closeDialog} onInsert={insertTemplate} />
+                {dialog === "text" && <TextDiagramDialog action="Add to board" onSubmit={addFromText} onClose={closeDialog} />}
                 {dialog === "export" && board && (
                     <ExportDialog board={board} name={name?.title ?? fileName} hasSelection={selection.length > 0} onClose={closeDialog} />
                 )}

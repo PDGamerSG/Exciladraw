@@ -225,11 +225,13 @@ export function drawSelection(
     ctx.lineWidth = 1 / zoom;
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    // an outline per shape reads better than one box when several are selected
+    // a few shapes each get an outline, to show which ones are in. for a whole
+    // diagram that is only clutter, and the box around it says enough
+    const each = boxes.length > 1 && boxes.length <= 12;
     ctx.globalAlpha = 0.45;
     ctx.beginPath();
     for (const b of boxes) {
-        if (boxes.length > 1) ctx.rect(b.minX - pad, b.minY - pad, b.maxX - b.minX + pad * 2, b.maxY - b.minY + pad * 2);
+        if (each) ctx.rect(b.minX - pad, b.minY - pad, b.maxX - b.minX + pad * 2, b.maxY - b.minY + pad * 2);
         minX = Math.min(minX, b.minX); minY = Math.min(minY, b.minY);
         maxX = Math.max(maxX, b.maxX); maxY = Math.max(maxY, b.maxY);
     }

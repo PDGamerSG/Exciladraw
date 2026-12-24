@@ -1,8 +1,12 @@
 "use client";
 
 import {
-    AlignCenter, AlignLeft, AlignRight, BringToFront, Copy, Group, SendToBack, Trash2, Ungroup
+    AlignCenter, AlignHorizontalDistributeCenter, AlignLeft, AlignRight, BringToFront, Copy, Group, SendToBack, Trash2, Ungroup
 } from "lucide-react";
+import type { Arrangement } from "@/draw/arrange";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ArrangePanel } from "./ArrangePanel";
 import { useTheme } from "@/lib/theme";
 import { displayStyle } from "@/draw/theme";
 import { fontStack } from "@/draw/render";
@@ -185,168 +189,179 @@ function HeadIcon({ head, flip }: { head: Arrowhead; flip?: boolean }) {
 
 export type SelectionActions = {
     toFront: () => void; toBack: () => void; duplicate: () => void; remove: () => void; group: () => void; ungroup: () => void;
+    arrange: (action: Arrangement) => void;
 };
 
+const barButton = "flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg px-1.5 text-chalk-300 transition-colors duration-150 hover:bg-ink-750 hover:text-chalk-100 data-[state=open]:bg-ink-750 data-[state=open]:text-chalk-100 [&_svg]:shrink-0";
+
+/** One setting on the bar: shows its current value, opens the choices. */
+function Setting({ label, icon, children, className }: { label: string; icon: React.ReactNode; children: React.ReactNode; className?: string }) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <button type="button" aria-label={label} title={label} className={cn(barButton, className)}>{icon}</button>
+            </PopoverTrigger>
+            <PopoverContent aria-label={label}><div className="flex flex-col gap-3.5">{children}</div></PopoverContent>
+        </Popover>
+    );
+}
+
+function Action({ label, onClick, danger, className, children }: { label: string; onClick: () => void; danger?: boolean; className?: string; children: React.ReactNode }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <button type="button" aria-label={label} onClick={onClick} className={cn(barButton, danger && "hover:bg-destructive/12 hover:text-destructive", className)}>{children}</button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+const Divider = () => <span className="mx-1 h-5 w-px shrink-0 bg-ink-700" aria-hidden />;
+
+/**
+ * Everything about how a shape looks, in one row under the tools. Each button
+ * shows the current choice and opens the rest, so the drawing stays in view.
+ */
 export function StylePanel({ style, options, scope, setStyle, setOptions, editingCount = 0, grouped = false, actions }: {
     style: ShapeStyle;
     options: ToolOptions;
     scope: PanelScope;
     setStyle: (patch: Partial<ShapeStyle>) => void;
     setOptions: (patch: Partial<ToolOptions>) => void;
-    /** Set when the panel is editing a selection rather than the next shape. */
+    /** Set when the bar is editing a selection rather than the next shape. */
     editingCount?: number;
     grouped?: boolean;
     actions: SelectionActions;
 }) {
+    const { theme } = useTheme();
+    const paint = displayStyle(style, theme);
     const drawn = scope.boxes || scope.lines || scope.strokes;
+    const dash = STROKE_STYLES.find((s) => s.value === style.strokeStyle)?.dash;
     return (
-        <section
-            aria-label="Shape styles"
-            className="panel pointer-events-auto flex w-[246px] flex-col gap-3.5 rounded-xl p-3.5"
-        >
-            <header className="flex items-baseline justify-between">
-                <h2 className="font-display text-[13px] font-semibold tracking-tight text-chalk-100">
-                    {editingCount > 0 ? "Selection" : "Next shape"}
-                </h2>
-                {editingCount > 0 && (
-                    <span className="font-mono text-[10px] text-chalk-500">{editingCount} selected</span>
-                )}
-            </header>
-
-            <Palette label="Stroke" colors={STROKE_COLORS} value={style.strokeColor} style={style} channel="strokeColor"
-                onPick={(strokeColor) => setStyle({ strokeColor })} />
-
-            {scope.boxes && (
-                <Palette label="Fill" colors={FILL_COLORS} value={style.fillColor} style={style} channel="fillColor"
-                    onPick={(fillColor) => setStyle({ fillColor })} />
-            )}
-
-            {scope.boxes && style.fillColor !== "transparent" && (
-                <Field label="Fill pattern">
-                    {FILL_STYLES.map(({ value, name }) => (
-                        <Choice key={value} label={name} selected={(style.fillStyle ?? "solid") === value} onClick={() => setStyle({ fillStyle: value })}>
-                            <svg viewBox="0 0 18 14" className="w-[18px]" stroke="currentColor" strokeWidth="1.2" aria-hidden>
-                                <rect x="1" y="1" width="16" height="12" rx="2" fill={value === "solid" ? "currentColor" : "none"} />
-                                {value !== "solid" && <path d="M3 12L13 2M7 12.5L16 4M2 8L8 2" />}
-                                {value === "cross-hatch" && <path d="M15 12L5 2M11 12.5L2 4M16 8L10 2" />}
-                            </svg>
+        <section aria-label="Shape styles" className="panel pointer-events-auto flex max-w-full items-center overflow-x-auto rounded-xl p-1 [scrollbar-width:none]">
+            <Setting label="Stroke colour" icon={<span className="h-5 w-5 rounded-full border border-ink-600" style={{ backgroundColor: paint.strokeColor }} />}>
+                <Palette label="Stroke" colors={STROKE_COLORS} value={style.strokeColor} style={style} channel="strokeColor" onPick={(strokeColor) => setStyle({ strokeColor })} />
+                <Field label="Opacity">
+                    {OPACITIES.map((value) => (
+                        <Choice key={value} label={`${value}%`} selected={style.opacity === value} onClick={() => setStyle({ opacity: value })}>
+                            <span className="font-mono text-[10px]">{value}</span>
                         </Choice>
                     ))}
                 </Field>
+            </Setting>
+
+            {scope.boxes && (
+                <Setting label="Fill" icon={(
+                    <span className="relative h-5 w-5 overflow-hidden rounded-[5px] border border-ink-600" style={{ backgroundColor: paint.fillColor }}>
+                        {paint.fillColor === "transparent" && <svg viewBox="0 0 20 20" className="absolute inset-0" aria-hidden><line x1="3" y1="17" x2="17" y2="3" stroke="var(--chalk-500)" strokeWidth="1.5" /></svg>}
+                    </span>
+                )}>
+                    <Palette label="Fill" colors={FILL_COLORS} value={style.fillColor} style={style} channel="fillColor" onPick={(fillColor) => setStyle({ fillColor })} />
+                    <Field label="Pattern">
+                        {FILL_STYLES.map(({ value, name }) => (
+                            <Choice key={value} label={name} selected={(style.fillStyle ?? "solid") === value} onClick={() => setStyle({ fillStyle: value })}>
+                                <svg viewBox="0 0 18 14" className="w-[18px]" stroke="currentColor" strokeWidth="1.2" aria-hidden>
+                                    <rect x="1" y="1" width="16" height="12" rx="2" fill={value === "solid" ? "currentColor" : "none"} />
+                                    {value !== "solid" && <path d="M3 12L13 2M7 12.5L16 4M2 8L8 2" />}
+                                    {value === "cross-hatch" && <path d="M15 12L5 2M11 12.5L2 4M16 8L10 2" />}
+                                </svg>
+                            </Choice>
+                        ))}
+                    </Field>
+                </Setting>
             )}
 
             {drawn && (
-                <>
+                <Setting label="Line style" icon={(
+                    <svg viewBox="0 0 24 12" className="w-6" aria-hidden><line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth={Math.min(4, Math.max(1.2, style.strokeWidth))} strokeLinecap="round" strokeDasharray={dash || undefined} /></svg>
+                )}>
                     <Field label="Width">
                         {STROKE_WIDTHS.map(({ value, name }) => (
                             <Choice key={value} label={name} selected={style.strokeWidth === value} onClick={() => setStyle({ strokeWidth: value })}>
-                                <svg viewBox="0 0 24 12" className="w-5" aria-hidden>
-                                    <line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth={value} strokeLinecap="round" />
-                                </svg>
+                                <svg viewBox="0 0 24 12" className="w-5" aria-hidden><line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth={value} strokeLinecap="round" /></svg>
                             </Choice>
                         ))}
                     </Field>
                     <Field label="Line">
                         {STROKE_STYLES.map(({ value, name, dash }) => (
                             <Choice key={value} label={name} selected={style.strokeStyle === value} onClick={() => setStyle({ strokeStyle: value })}>
-                                <svg viewBox="0 0 24 12" className="w-5" aria-hidden>
-                                    <line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={dash || undefined} />
-                                </svg>
+                                <svg viewBox="0 0 24 12" className="w-5" aria-hidden><line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={dash || undefined} /></svg>
                             </Choice>
                         ))}
                     </Field>
-                </>
-            )}
-
-            {(scope.boxes || scope.lines) && (
-                <div className="flex justify-between gap-2">
-                    <Field label="Sketchiness">
-                        {SKETCHINESS.map(({ value, name, d }) => (
-                            <Choice key={value} label={name} className="w-8" selected={(style.roughness ?? 0) === value} onClick={() => setStyle({ roughness: value })}>
-                                <svg viewBox="0 0 24 12" className="w-5" aria-hidden>
-                                    <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                                </svg>
-                            </Choice>
-                        ))}
-                    </Field>
-                    <Field label="Corners">
-                        {EDGES.map(({ value, name }) => (
-                            <Choice key={value} label={name} className="w-8" selected={style.edges === value} onClick={() => setStyle({ edges: value })}>
-                                <svg viewBox="0 0 24 24" className="w-4" aria-hidden>
-                                    <path d={value === "round" ? "M5 20 V11 a6 6 0 0 1 6 -6 h9" : "M5 20 V5 h15"} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-                                </svg>
-                            </Choice>
-                        ))}
-                    </Field>
-                </div>
+                    {(scope.boxes || scope.lines) && (
+                        <>
+                            <Field label="Sketchiness">
+                                {SKETCHINESS.map(({ value, name, d }) => (
+                                    <Choice key={value} label={name} selected={(style.roughness ?? 0) === value} onClick={() => setStyle({ roughness: value })}>
+                                        <svg viewBox="0 0 24 12" className="w-5" aria-hidden><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+                                    </Choice>
+                                ))}
+                            </Field>
+                            <Field label="Corners">
+                                {EDGES.map(({ value, name }) => (
+                                    <Choice key={value} label={name} selected={style.edges === value} onClick={() => setStyle({ edges: value })}>
+                                        <svg viewBox="0 0 24 24" className="w-4" aria-hidden><path d={value === "round" ? "M5 20 V11 a6 6 0 0 1 6 -6 h9" : "M5 20 V5 h15"} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+                                    </Choice>
+                                ))}
+                            </Field>
+                        </>
+                    )}
+                </Setting>
             )}
 
             {scope.arrows && (
-                <div className="flex flex-col gap-1.5">
-                    <Field label="Arrowheads">
-                        {HEADS.map(({ value, name }) => (
-                            <Choice key={value} label={`Start: ${name}`} selected={options.startHead === value} onClick={() => setOptions({ startHead: value })}>
-                                <HeadIcon head={value} flip />
-                            </Choice>
-                        ))}
-                        {HEADS.map(({ value, name }) => (
-                            <Choice key={value} label={`End: ${name}`} selected={options.endHead === value} onClick={() => setOptions({ endHead: value })}>
-                                <HeadIcon head={value} />
-                            </Choice>
-                        ))}
+                <Setting label="Arrowheads" icon={<HeadIcon head={options.endHead} />}>
+                    <Field label="Start">
+                        {HEADS.map(({ value, name }) => <Choice key={value} label={`Start: ${name}`} selected={options.startHead === value} onClick={() => setOptions({ startHead: value })}><HeadIcon head={value} flip /></Choice>)}
                     </Field>
-                </div>
+                    <Field label="End">
+                        {HEADS.map(({ value, name }) => <Choice key={value} label={`End: ${name}`} selected={options.endHead === value} onClick={() => setOptions({ endHead: value })}><HeadIcon head={value} /></Choice>)}
+                    </Field>
+                </Setting>
             )}
 
             {scope.text && (
-                <>
-                    <div className="flex justify-between gap-2">
-                        <Field label="Font">
-                            {FONTS.map(({ value, name }) => (
-                                <Choice key={value} label={name} className="w-8" selected={options.font === value} onClick={() => setOptions({ font: value })}>
-                                    <span className="text-sm leading-none" style={{ fontFamily: fontStack(value) }}>Aa</span>
-                                </Choice>
-                            ))}
-                        </Field>
-                        <Field label="Align">
-                            {ALIGNMENTS.map(({ value, name, icon: Icon }) => (
-                                <Choice key={value} label={name} className="w-7" selected={options.align === value} onClick={() => setOptions({ align: value })}>
-                                    <Icon className="size-3.5" />
-                                </Choice>
-                            ))}
-                        </Field>
-                    </div>
-                    <Field label="Text size">
+                <Setting label="Text" icon={<span className="text-[15px] leading-none" style={{ fontFamily: fontStack(options.font) }}>Aa</span>}>
+                    <Field label="Font">
+                        {FONTS.map(({ value, name }) => (
+                            <Choice key={value} label={name} selected={options.font === value} onClick={() => setOptions({ font: value })}>
+                                <span className="text-sm leading-none" style={{ fontFamily: fontStack(value) }}>Aa</span>
+                            </Choice>
+                        ))}
+                    </Field>
+                    <Field label="Size">
                         {FONT_SIZES.map(({ value, name }) => (
                             <Choice key={value} label={`${name}, ${value} pixels`} selected={Math.round(options.fontSize) === value} onClick={() => setOptions({ fontSize: value })}>
                                 <span className="text-[11px]">{name}</span>
                             </Choice>
                         ))}
-                        {!FONT_SIZES.some(({ value }) => value === Math.round(options.fontSize)) && (
-                            <span className="pl-1 font-mono text-[10px] text-chalk-500">{Math.round(options.fontSize)}</span>
-                        )}
                     </Field>
-                </>
+                    <Field label="Align">
+                        {ALIGNMENTS.map(({ value, name, icon: Icon }) => (
+                            <Choice key={value} label={name} selected={options.align === value} onClick={() => setOptions({ align: value })}><Icon className="size-3.5" /></Choice>
+                        ))}
+                    </Field>
+                </Setting>
             )}
 
-            <Field label="Opacity">
-                {OPACITIES.map((value) => (
-                    <Choice key={value} label={`${value}%`} selected={style.opacity === value} onClick={() => setStyle({ opacity: value })}>
-                        <span className="font-mono text-[10px]">{value}</span>
-                    </Choice>
-                ))}
-            </Field>
-
             {editingCount > 0 && (
-                <div className="flex justify-between border-t border-ink-700 pt-3">
-                    <Choice label="Send to back" onClick={actions.toBack} className="w-8"><SendToBack className="size-4" /></Choice>
-                    <Choice label="Bring to front" onClick={actions.toFront} className="w-8"><BringToFront className="size-4" /></Choice>
-                    {grouped
-                        ? <Choice label="Ungroup" onClick={actions.ungroup} className="w-8"><Ungroup className="size-4" /></Choice>
-                        : editingCount > 1 && <Choice label="Group" onClick={actions.group} className="w-8"><Group className="size-4" /></Choice>}
-                    <Choice label="Duplicate" onClick={actions.duplicate} className="w-8"><Copy className="size-4" /></Choice>
-                    <Choice label="Delete" onClick={actions.remove} className="w-8 hover:bg-destructive/12 hover:text-destructive"><Trash2 className="size-4" /></Choice>
-                </div>
+                <>
+                    <Divider />
+                    {editingCount > 1 && (
+                        <>
+                            <Setting label="Arrange" className="hidden sm:flex" icon={<AlignHorizontalDistributeCenter className="size-[18px]" />}><ArrangePanel count={editingCount} onArrange={actions.arrange} /></Setting>
+                            {!grouped && <Action label="Group" className="hidden sm:flex" onClick={actions.group}><Group className="size-[18px]" /></Action>}
+                        </>
+                    )}
+                    {grouped && <Action label="Ungroup" onClick={actions.ungroup}><Ungroup className="size-[18px]" /></Action>}
+                    <Action label="Send to back" onClick={actions.toBack}><SendToBack className="size-[18px]" /></Action>
+                    <Action label="Bring to front" onClick={actions.toFront}><BringToFront className="size-[18px]" /></Action>
+                    <Action label="Duplicate" onClick={actions.duplicate}><Copy className="size-[18px]" /></Action>
+                    <Action label="Delete" onClick={actions.remove} danger><Trash2 className="size-[18px]" /></Action>
+                    <span role="status" className="hidden whitespace-nowrap pl-2 pr-2.5 text-xs tabular-nums text-chalk-500 md:inline">{editingCount} selected</span>
+                </>
             )}
         </section>
     );

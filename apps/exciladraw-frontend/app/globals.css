@@ -181,6 +181,14 @@
     transform: scale(0.97);
   }
 
+  /* joined-up arrows are pretty, but these characters are there to be typed */
+  pre,
+  code,
+  textarea,
+  .font-mono {
+    font-variant-ligatures: none;
+  }
+
   * {
     scrollbar-color: var(--ink-600) transparent;
     scrollbar-width: thin;

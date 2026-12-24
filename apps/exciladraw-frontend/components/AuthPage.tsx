@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
-import { api, errorMessage, setToken } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
+import { currentUserId, signIn } from "@/lib/session";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { WakeServers } from "@/components/WakeServers";
@@ -27,18 +28,23 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
+    // nobody who is already in should be asked for their password again
+    useEffect(() => {
+        if (currentUserId()) router.replace(next);
+    }, [router, next]);
+
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
         setError("");
         setLoading(true);
         try {
-            const res = await api.post<{ token: string }>(
+            const res = await api.post<{ token: string; name?: string }>(
                 isSignin ? "/signin" : "/signup",
                 isSignin ? { username, password } : { username, password, name }
             );
             // signing up returns a token too, so a new account lands on their
             // boards instead of being bounced back to the sign in form
-            setToken(res.data.token);
+            signIn(res.data.token, { name: res.data.name ?? name, email: username });
             router.push(next);
         } catch (err) {
             setError(

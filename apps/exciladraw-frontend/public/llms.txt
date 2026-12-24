@@ -1,0 +1,40 @@
+# Exciladraw
+
+> A whiteboard for hand-drawn architecture and flow diagrams. Agents draw, read and edit diagrams as Mermaid flowchart text. Layout is automatic.
+
+Every call needs `Authorization: Bearer <agent key>`. A signed-in person makes the key under Account > Agent access. A key can list, read, create and change diagrams. It cannot delete them or touch the account.
+
+## MCP
+
+Streamable HTTP endpoint: https://exciladraw.pallabdas.me/api/mcp
+Tools: list_diagrams, read_diagram, create_diagram, edit_diagram, replace_diagram, rename_diagram
+
+## HTTP
+
+- GET /api/diagrams?search=&section=
+- GET /api/diagrams/:id (`?format=text` for Mermaid only, `?format=shapes` to include raw shapes)
+- POST /api/diagrams {"title", "section"?, "text"}
+- PUT /api/diagrams/:id {"text"?, "title"?, "section"?} replaces the whole drawing when text is sent
+- POST /api/diagrams/:id/edits {"edits": [...]} keeps the layout
+  - {"op":"set_text","find","text"}
+  - {"op":"add_box","text","near"?,"side"?:"right|left|above|below","shape"?:"rect|diamond|circle","dashed"?}
+  - {"op":"connect","from","to","label"?,"dashed"?}
+  - {"op":"disconnect","from","to"}
+  - {"op":"remove","find"}
+- GET /api/guide explains the text format, no key needed
+
+`find`, `from`, `to` and `near` are the text in a box, or a part of it no other box has.
+
+## Text
+
+flowchart LR
+  a[Box] --> b{Decision}
+  b -->|yes| c((Circle))
+  b -.-> d[Planned]:::dashed
+  subgraph g [Group] ... end
+
+Aim for 7 boxes and at most 12. Prefer edits over replacing when a person may have arranged the drawing by hand.
+
+## In a browser
+
+An open board exposes window.exciladraw with read(), draw(text), edit(edits), shapes() and help.
