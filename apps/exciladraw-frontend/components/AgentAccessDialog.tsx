@@ -1,24 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { Modal } from "./ui/modal";
 
 function Snippet({ label, text }: { label: string; text: string }) {
-    const [copied, setCopied] = useState(false);
+    const ref = useRef<HTMLPreElement>(null);
+    const [state, setState] = useState<"idle" | "copied" | "blocked">("idle");
+
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(text);
+            setState("copied");
+            setTimeout(() => setState("idle"), 2000);
+        } catch {
+            // the browser refused, so the text is selected ready for the keyboard
+            if (ref.current) window.getSelection()?.selectAllChildren(ref.current);
+            setState("blocked");
+        }
+    }
+
     return (
         <div>
             <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-[13px] text-chalk-300">{label}</span>
-                <button type="button"
-                    onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }, () => {})}
+                <button type="button" aria-label={`Copy: ${label}`} onClick={copy}
                     className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-chalk-300 transition-colors hover:bg-ink-800 hover:text-chalk-100">
-                    {copied ? <Check className="h-3.5 w-3.5 text-pen-green" /> : <Copy className="h-3.5 w-3.5" />} {copied ? "Copied" : "Copy"}
+                    {state === "copied" ? <Check className="h-3.5 w-3.5 text-pen-green" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span role="status">{state === "copied" ? "Copied" : state === "blocked" ? "Selected. Press Cmd or Ctrl C" : "Copy"}</span>
                 </button>
             </div>
-            <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-ink-700 bg-ink-900 p-3 font-mono text-[11px] leading-relaxed text-chalk-300">{text}</pre>
+            <pre ref={ref} className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-ink-700 bg-ink-900 p-3 font-mono text-[11px] leading-relaxed text-chalk-300">{text}</pre>
         </div>
     );
 }
