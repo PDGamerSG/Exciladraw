@@ -107,11 +107,14 @@ pnpm --filter @repo/db exec prisma migrate dev
 pnpm --filter @repo/db exec prisma generate
 ```
 
-Run everything in development:
+Run the app in development:
 
 ```sh
-pnpm dev
+pnpm dev:app
 ```
+
+Both backends read `DATABASE_URL` and `JWT_SECRET` from `.env.local` at the root
+of the repository when it exists.
 
 By default:
 
