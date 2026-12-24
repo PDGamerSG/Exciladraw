@@ -15,6 +15,7 @@ import {
     drawBindTarget, drawCursor, drawGrid, drawLineHandles, drawMarquee, drawSelection, drawShape,
     fontFor, handlePositions, peerColor, setFontFamily, type HandleId
 } from "./render";
+import { TextSprites } from "./sprites";
 import { toSvg } from "./svg";
 import { BOARD_PALETTES, restyle, type BoardTheme } from "./theme";
 import {
@@ -101,6 +102,12 @@ const HISTORY_LIMIT = 200;
 const CURSOR_INTERVAL_MS = 50;
 /** Below this many pixels of movement a drag is treated as a click. */
 const CLICK_SLOP = 4;
+/** Fewer labels than this are quick enough to letter afresh on every frame. */
+const SPRITES_FROM = 150;
+/** On a crowded board, outlines are drawn plainly while a zoom is under way. */
+const IN_MOTION = 0.4;
+/** How long after the last zoom step the view counts as settled. */
+const ZOOM_SETTLE_MS = 140;
 /** How close to a box, in pixels, an arrow end has to land to attach to it. */
 const BIND_REACH = 14;
 
@@ -154,6 +161,10 @@ export class Board {
     private bindHint: Shape | null = null;
 
     private editing: { shapeId: string | null; containerId: string | null; world: Point } | null = null;
+
+    private sprites = new TextSprites();
+    private zoomTimer: ReturnType<typeof setTimeout> | null = null;
+    private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
     private spaceHeld = false;
     private frame: number | null = null;
@@ -240,6 +251,9 @@ export class Board {
         this.socket.removeEventListener("reconnected", this.onReconnected);
         if (this.frame !== null) cancelAnimationFrame(this.frame);
         if (this.cursorSweep !== null) clearInterval(this.cursorSweep);
+        if (this.zoomTimer !== null) clearTimeout(this.zoomTimer);
+        if (this.warmTimer !== null) clearTimeout(this.warmTimer);
+        this.sprites.clear();
         if (this.saveTimer !== null) {
             clearTimeout(this.saveTimer);
             void writeCache(this.roomId, this.shapes);
@@ -816,6 +830,29 @@ export class Board {
         return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     }
 
+    /** Marks a zoom under way, and redraws sharply once it has stopped. */
+    private markZooming() {
+        if (this.zoomTimer !== null) clearTimeout(this.zoomTimer);
+        this.zoomTimer = setTimeout(() => {
+            this.zoomTimer = null;
+            this.requestRender();
+        }, ZOOM_SETTLE_MS);
+    }
+
+    /** Takes pictures of the labels once the view has been still for a moment. */
+    private warmSprites(scale: number) {
+        if (this.warmTimer !== null) clearTimeout(this.warmTimer);
+        if (this.sprites.matches(this.theme, scale) || typeof requestIdleCallback === "undefined") return;
+        this.warmTimer = setTimeout(() => requestIdleCallback(() => {
+            this.warmTimer = null;
+            const now = this.dpr * this.camera.zoom;
+            if (this.destroyed || this.zoomTimer !== null || this.gesture.kind !== "none" || now !== scale) return;
+            const view = this.viewportBounds();
+            const texts = this.shapes.filter((s): s is TextShape => s.type === "text" && boundsIntersect(shapeBounds(s), view));
+            if (texts.length >= SPRITES_FROM) this.sprites.take(texts, this.theme, scale); else this.sprites.clear();
+        }), 250);
+    }
+
     private viewportBounds(): Bounds {
         const topLeft = this.toWorld({ x: 0, y: 0 });
         const bottomRight = this.toWorld({ x: this.width, y: this.height });
@@ -867,6 +904,10 @@ export class Board {
         const view = { minX: viewport.minX - margin, minY: viewport.minY - margin, maxX: viewport.maxX + margin, maxY: viewport.maxY + margin };
         const shifted = moving && { minX: view.minX - moving.dx, minY: view.minY - moving.dy, maxX: view.maxX - moving.dx, maxY: view.maxY - moving.dy };
 
+        const zooming = this.zoomTimer !== null && !moving && !this.preview.size;
+        const pictured = zooming && this.sprites.ready && !this.sprites.outgrown(scale);
+        if (this.zoomTimer === null) this.warmSprites(scale);
+
         for (const stored of this.shapes) {
             if (stored.id === this.editing?.shapeId) continue;
             if (moving?.ids.has(stored.id)) {
@@ -880,7 +921,9 @@ export class Board {
             }
             const shape = this.preview.size ? this.preview.get(stored.id) ?? stored : stored;
             if (!boundsIntersect(shapeBounds(shape), view)) continue;
-            drawShape(ctx, shape, this.theme, scale, this.backdrop(shape, paper));
+            const backdrop = this.backdrop(shape, paper);
+            if (pictured && !backdrop && shape.type === "text" && this.sprites.draw(ctx, shape)) continue;
+            drawShape(ctx, shape, this.theme, pictured ? Math.min(scale, IN_MOTION) : scale, backdrop);
         }
 
         if (gesture.kind === "draw" && gesture.preview) drawShape(ctx, gesture.preview, this.theme, scale);
@@ -1340,6 +1383,7 @@ export class Board {
                 const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
                 const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, gesture.camera.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / gesture.distance)));
                 const ratio = zoom / gesture.camera.zoom;
+                this.markZooming();
                 this.camera = {
                     zoom,
                     scrollX: center.x - (gesture.center.x - gesture.camera.scrollX) * ratio,
@@ -1571,6 +1615,7 @@ export class Board {
         // reports far bigger steps than a trackpad, so both are capped
         if (e.ctrlKey || e.metaKey) {
             const step = Math.max(-24, Math.min(24, e.deltaY));
+            this.markZooming();
             this.setZoom(this.camera.zoom * Math.exp(-step * 0.01), at);
             return;
         }

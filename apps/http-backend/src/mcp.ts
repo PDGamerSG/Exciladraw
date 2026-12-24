@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { applyEdits, changeDiagram, createDiagram, EditSchema, listDiagrams, readDiagram, RequestError } from "./diagrams";
+import { applyEdits, changeDiagram, createDiagram, EditSchema, listDiagrams, pictureOf, readDiagram, RequestError } from "./diagrams";
 
 export const GUIDE = `Exciladraw is a whiteboard for hand-drawn architecture and flow diagrams.
 
@@ -16,7 +16,7 @@ Only flowcharts are supported, not sequence or class diagrams.
 
 Aim for about 7 boxes and at most 12, with up to three short lines in each.
 To change a diagram a person may have arranged by hand, use edit_diagram: it keeps every position. replace_diagram lays everything out again.
-Give the person the url afterwards. Open boards update live.`;
+Use view_diagram to look at the result. Give the person the url afterwards. Open boards update live.`;
 
 const id = z.number().int().describe("The diagram's id, from list_diagrams or its url");
 const text = z.string().max(100_000).describe("A Mermaid flowchart");
@@ -49,6 +49,18 @@ function build(userId: string) {
         const d = await readDiagram(userId, input.id);
         return `${d.section ? `${d.section} / ` : ""}${d.title}\n${d.url}\n\n${d.text || "(empty)"}`;
     })());
+
+    server.registerTool("view_diagram", {
+        description: "See a diagram as a picture. Use it to check the layout after drawing or editing.",
+        inputSchema: { id, theme: z.enum(["light", "dark"]).optional() }, annotations: { readOnlyHint: true, openWorldHint: false }
+    }, async (input) => {
+        try {
+            const png = await pictureOf(userId, input.id, "png", { theme: input.theme, scale: 1.5 });
+            return { content: [{ type: "image" as const, data: Buffer.from(png).toString("base64"), mimeType: "image/png" }] };
+        } catch (e) {
+            return answer(() => Promise.reject(e))();
+        }
+    });
 
     server.registerTool("create_diagram", {
         description: "Draw a new diagram from a Mermaid flowchart. Layout is automatic. Returns its url.",

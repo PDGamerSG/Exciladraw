@@ -4,6 +4,7 @@ import { joinRoomName, MAX_IMPORT_SHAPES, ShapeSchema, splitRoomName, type Shape
 import { diagramFromText, editDiagram, textFromDiagram, type DiagramEdit } from "@repo/common/diagram";
 import { fromExcalidraw, isExcalidraw, toExcalidraw } from "@repo/common/excalidraw";
 import { prismaClient } from "@repo/db/client";
+import { pngOf, svgOf, type Look } from "./picture";
 
 /* Everything an agent can do to a diagram. The REST routes and the MCP tools are
    both thin wrappers over these, so the two always behave the same. */
@@ -155,6 +156,15 @@ export async function readDiagram(userId: string, id: number, extra?: "shapes" |
         text: shapes.length ? textFromDiagram(shapes) : "", ...(extra === "shapes" && { shapes }),
         ...(extra === "excalidraw" && { excalidraw: toExcalidraw(shapes) })
     };
+}
+
+/** A diagram as a picture, for looking at the layout and not only the words. */
+export async function pictureOf(userId: string, id: number, format: "png" | "svg", look: Look) {
+    const room = await open(userId, id);
+    const shapes = await shapesOf(room.id);
+    const picture = format === "png" ? pngOf(shapes, look) : svgOf(shapes, look);
+    if (!picture) throw new RequestError(404, "This diagram is empty, so there is no picture of it.");
+    return picture;
 }
 
 export async function createDiagram(userId: string, input: z.infer<typeof NewDiagramSchema>) {

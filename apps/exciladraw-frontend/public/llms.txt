@@ -7,12 +7,13 @@ Every call needs `Authorization: Bearer <agent key>`. A signed-in person makes t
 ## MCP
 
 Streamable HTTP endpoint: https://exciladraw.pallabdas.me/api/mcp
-Tools: list_diagrams, read_diagram, create_diagram, edit_diagram, replace_diagram, rename_diagram
+Tools: list_diagrams, read_diagram, view_diagram, create_diagram, edit_diagram, replace_diagram, rename_diagram
 
 ## HTTP
 
 - GET /api/diagrams?search=&section=
 - GET /api/diagrams/:id (`?format=text` for Mermaid only, `?format=shapes` or `?format=excalidraw` to include the drawing itself)
+- GET /api/diagrams/:id?format=png or svg, with `&theme=light|dark` and `&scale=1..4`, for a picture
 - POST /api/diagrams {"title", "section"?, "text"}, or "excalidraw" with an Excalidraw file in place of "text" to keep an exact layout
 - PUT /api/diagrams/:id {"text"? or "excalidraw"?, "title"?, "section"?} replaces the whole drawing when one is sent
 - POST /api/diagrams/:id/edits {"edits": [...]} keeps the layout

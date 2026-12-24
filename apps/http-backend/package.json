@@ -19,13 +19,15 @@
   },
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
-    "build": "tsc -b",
+    "build": "tsc -b && npm run bundle-draw",
     "start": "node ./dist/index.js",
-    "dev": "npm run build && node --env-file-if-exists=../../.env.local ./dist/index.js"
+    "dev": "npm run build && node --env-file-if-exists=../../.env.local ./dist/index.js",
+    "bundle-draw": "esbuild ../exciladraw-frontend/draw/svg.ts --bundle --platform=node --target=node20 --log-level=warning --outfile=dist/draw.js"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/express": "^5.0.6",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.15"
   },
   "keywords": [],
@@ -36,6 +38,7 @@
     "@repo/backend-common": "workspace:*",
     "@repo/common": "workspace:*",
     "@repo/db": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
     "@types/bcrypt": "^6.0.0",
     "@types/cors": "^2.8.19",
     "@types/jsonwebtoken": "^9.0.10",

@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 const TOOLS = [
     ["list_diagrams", "Every diagram with its id, section and link. Search by words."],
     ["read_diagram", "One diagram as Mermaid text: boxes, groups, arrows, notes."],
+    ["view_diagram", "A picture of it, to check the layout by eye."],
     ["create_diagram", "A new diagram from Mermaid text. Layout is automatic."],
     ["edit_diagram", "Change a label, add, connect or remove boxes. Everything else stays put."],
     ["replace_diagram", "Redraw a whole diagram from new text."],
@@ -28,6 +29,10 @@ curl https://exciladraw.pallabdas.me/api/diagrams \\
 
 # read it back as text
 curl https://exciladraw.pallabdas.me/api/diagrams/42?format=text \\
+  -H "Authorization: Bearer $EXCILADRAW_KEY"
+
+# get a picture
+curl "https://exciladraw.pallabdas.me/api/diagrams/42?format=png" -o diagram.png \\
   -H "Authorization: Bearer $EXCILADRAW_KEY"
 
 # change it in place

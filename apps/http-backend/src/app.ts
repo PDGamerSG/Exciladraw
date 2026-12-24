@@ -3,7 +3,7 @@ import { middleware, personOrAgent, rateLimit } from "./middleware";
 import { signAgentKey, signSession } from "./tokens";
 import {
     applyEdits, changeDiagram, ChangeDiagramSchema, createDiagram, createRoom, EditsSchema,
-    listDiagrams, NewDiagramSchema, readDiagram, RequestError
+    listDiagrams, NewDiagramSchema, pictureOf, readDiagram, RequestError
 } from "./diagrams";
 import { GUIDE, handleMcp } from "./mcp";
 import {
@@ -377,6 +377,12 @@ app.get("/diagrams", agentLimiter, route(async (req, res) => {
 }));
 app.get("/diagrams/:id", agentLimiter, route(async (req, res) => {
     const { format } = req.query;
+    if (format === "png" || format === "svg") {
+        const scale = Math.min(4, Math.max(0.25, Number(req.query.scale) || 2));
+        const picture = await pictureOf(req.userId!, Number(req.params.id), format, { theme: req.query.theme === "dark" ? "dark" : "light", scale });
+        res.type(format === "png" ? "image/png" : "image/svg+xml").send(picture);
+        return;
+    }
     const diagram = await readDiagram(req.userId!, Number(req.params.id), format === "shapes" || format === "excalidraw" ? format : undefined);
     if (format === "text") res.type("text/plain").send(diagram.text);
     else res.json(diagram);
