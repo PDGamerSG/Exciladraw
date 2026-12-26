@@ -4,11 +4,10 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileUp, Loader2, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Workflow } from "lucide-react";
-import { joinRoomName, splitRoomName } from "@repo/common/types";
+import { splitRoomName } from "@repo/common/types";
 import { api, errorMessage, isAuthError } from "@/lib/api";
 import { dropCache } from "@/draw/cache";
-import { roomNameOf } from "@/draw/library";
-import { fetchRooms, saveRooms, savedRooms, type Room } from "@/lib/rooms";
+import { createBoard, fetchRooms, saveRooms, savedRooms, type Room } from "@/lib/rooms";
 import { currentUserId, signOut } from "@/lib/session";
 import type { Shape } from "@/draw/types";
 import { wakeServers } from "@/lib/wake";
@@ -169,6 +168,7 @@ export function RoomList() {
     const named = sections.map(([name]) => name).filter((name) => name !== UNFILED);
     // the last diagram in a section can be moved or deleted while it is open
     const current = section !== null && sections.some(([name]) => name === section) ? section : null;
+    const openSection = current && current !== UNFILED ? current : "";
 
     const groups = useMemo(() => {
         const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -191,25 +191,19 @@ export function RoomList() {
 
     async function createRoom(e: FormEvent) {
         e.preventDefault();
-        const title = roomName.trim();
-        if (!title) return;
         setError("");
         setCreating(true);
         try {
-            const name = joinRoomName(current && current !== UNFILED ? current : "", title);
-            const res = await api.post<{ roomId: number }>("/room", { name });
-            router.push(`/canvas/${res.data.roomId}`);
+            router.push(`/canvas/${await createBoard({ section: openSection, title: roomName })}`);
         } catch (err) {
-            setError(errorMessage(err, "Couldn't create that diagram. Try another name."));
+            setError(errorMessage(err, "Couldn't create that diagram. Try again."));
             setCreating(false);
         }
     }
 
     async function createFromText(shapes: Shape[], title: string) {
         try {
-            const name = roomNameOf({ section: current && current !== UNFILED ? current : "", title: roomName.trim() || title || "Untitled diagram" });
-            const res = await api.post<{ roomId: number }>("/room/import", { name, shapes });
-            router.push(`/canvas/${res.data.roomId}`);
+            router.push(`/canvas/${await createBoard({ section: openSection, title: roomName.trim() || title, shapes })}`);
         } catch (err) {
             setFromText(false);
             setError(errorMessage(err, "Couldn't create that diagram. Try again."));
@@ -253,9 +247,9 @@ export function RoomList() {
                             <button type="button" onClick={() => setFromText(true)} className={quiet}><Workflow className="h-4 w-4" /> From text</button>
                             <form onSubmit={createRoom} className="flex min-w-0 flex-1 basis-72 gap-2 lg:w-96 lg:flex-none lg:basis-auto">
                                 <Input type="text" aria-label="Name for a new diagram"
-                                    placeholder={current && current !== UNFILED ? `New diagram in ${current}` : "Name a new diagram"}
-                                    value={roomName} onChange={(e) => setRoomName(e.target.value)} minLength={3} maxLength={75} className="h-10 min-w-0" />
-                                <button type="submit" disabled={creating || roomName.trim().length < 3}
+                                    placeholder={openSection ? `New diagram in ${openSection}` : "Name (optional)"}
+                                    value={roomName} onChange={(e) => setRoomName(e.target.value)} maxLength={75} className="h-10 min-w-0" />
+                                <button type="submit" disabled={creating}
                                     className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-medium text-primary-foreground transition-[background-color,transform,opacity] duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40">
                                     {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create
                                 </button>
@@ -308,7 +302,7 @@ export function RoomList() {
                             ) : rooms.length === 0 ? (
                                 <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-ink-700 px-6 py-20 text-center">
                                     <h2 className="font-display text-lg font-semibold tracking-tight text-chalk-100">No diagrams yet</h2>
-                                    <p className="max-w-sm text-sm leading-relaxed text-chalk-300">Name one above to start drawing, or bring over the ones you already have in Excalidraw.</p>
+                                    <p className="max-w-sm text-sm leading-relaxed text-chalk-300">Press Create to start drawing, or bring over the ones you already have in Excalidraw.</p>
                                     <button type="button" onClick={() => setImporting({})}
                                         className="inline-flex h-10 items-center gap-2 rounded-xl border border-ink-700 bg-ink-900 px-4 text-[13px] text-chalk-100 transition-colors hover:border-ink-600 hover:bg-ink-850">
                                         <FileUp className="h-4 w-4" /> Import drawings

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { ArrowLeft, Download, ClipboardList, FolderOpen, Grid3x3, Keyboard, LayoutTemplate, Menu, Pencil, Save, Trash2, Workflow } from "lucide-react";
+import { ArrowLeft, Check, Download, ClipboardList, FolderOpen, Grid3x3, House, Keyboard, LayoutTemplate, Menu, Pencil, Save, Trash2, Workflow } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -10,12 +10,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { setStartPage, useStartPage } from "@/lib/start";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const itemClass =
     "gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-chalk-300 focus:bg-ink-750 focus:text-chalk-100 [&_svg]:size-4 [&_svg]:text-chalk-500";
 
 export function BoardMenu({
+    home,
     onExport,
     onRename,
     onToggleGrid,
@@ -32,6 +34,8 @@ export function BoardMenu({
     onShowShortcuts,
     canClear,
 }: {
+    /** Where leaving the board leads: the diagrams, or the front page. */
+    home: "/" | "/room";
     onExport: () => void;
     /** Absent for guests, who cannot rename someone else's board. */
     onRename?: () => void;
@@ -49,6 +53,7 @@ export function BoardMenu({
     onShowShortcuts: () => void;
     canClear: boolean;
 }) {
+    const start = useStartPage();
     const triggerRef = useRef<HTMLButtonElement>(null);
     const pendingDialog = useRef<(() => void) | null>(null);
     return (
@@ -83,9 +88,9 @@ export function BoardMenu({
                 }}
             >
                 <DropdownMenuItem asChild className={itemClass}>
-                    <Link href="/room">
+                    <Link href={home}>
                         <ArrowLeft />
-                        Back to your diagrams
+                        {home === "/" ? "Back to home" : "Back to your diagrams"}
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="my-1.5 bg-ink-700" />
@@ -119,6 +124,11 @@ export function BoardMenu({
                 <DropdownMenuItem onSelect={onToggleGrid} className={itemClass}>
                     <Grid3x3 /> {gridVisible ? "Hide grid" : "Show grid"}
                 </DropdownMenuItem>
+                {home === "/" && (
+                    <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStartPage(start === "board" ? "home" : "board"); }} className={itemClass}>
+                        <House /> <span className="flex-1">Always open here</span> {start === "board" && <><Check aria-hidden /><span className="sr-only">On</span></>}
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => { pendingDialog.current = onShowShortcuts; }} className={itemClass}>
                     <Keyboard />
                     Keyboard shortcuts

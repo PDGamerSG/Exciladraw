@@ -79,6 +79,8 @@ export type BoardSocket = Pick<WebSocket, "readyState" | "addEventListener" | "r
     send(data: string): void;
     /** Edits the server may not have stored yet, laid over what it returns. */
     unconfirmed?(): Map<string, Shape | null>;
+    /** For a board no server knows about: the shapes kept in this browser. */
+    stored?(): Promise<Shape[]>;
 };
 
 /**
@@ -272,7 +274,7 @@ export class Board {
             this.callbacks.onLoad?.();
         });
         try {
-            const shapes = await getExistingShapes(this.roomId);
+            const shapes = await (this.socket.stored?.() ?? getExistingShapes(this.roomId));
             answered = true;
             if (this.destroyed) return;
             const opening = !this.loaded;
@@ -349,7 +351,8 @@ export class Board {
         this.saveTimer = setTimeout(() => {
             this.saveTimer = null;
             void writeCache(this.roomId, this.shapes);
-        }, 1200);
+            // with no server behind it this copy is the only one
+        }, this.socket.stored ? 150 : 1200);
     }
 
     /* ── public API ────────────────────────────────────────────────────── */

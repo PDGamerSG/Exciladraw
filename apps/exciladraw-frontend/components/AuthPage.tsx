@@ -170,7 +170,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
                 <p className="mt-6 text-center text-[13px] text-chalk-500">
                     {isSignin ? "No account yet? " : "Already have an account? "}
                     <Link
-                        href={isSignin ? "/signup" : "/signin"}
+                        href={`${isSignin ? "/signup" : "/signin"}${next === "/room" ? "" : `?next=${encodeURIComponent(next)}`}`}
                         className="text-chalk-100 underline decoration-ink-600 underline-offset-4 transition-colors hover:decoration-mark-400"
                     >
                         {isSignin ? "Create one" : "Sign in"}

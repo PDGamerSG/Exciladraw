@@ -48,5 +48,9 @@ export async function readCache(roomId: string): Promise<CachedBoard | undefined
 export const writeCache = (roomId: string, shapes: Shape[], revision?: string) =>
     run("readwrite", (store) => store.put({ shapes, revision } satisfies CachedBoard, roomId));
 export const dropCache = (roomId: string) => run("readwrite", (store) => store.delete(roomId));
-/** Signing out must not leave private boards readable on a shared computer. */
-export const clearCache = () => run("readwrite", (store) => store.clear());
+/**
+ * Signing out must not leave private boards readable on a shared computer.
+ * Their keys are numbers, which sort before the scratch drawing: that one was
+ * made without an account and has no other copy, so it stays.
+ */
+export const clearCache = () => run("readwrite", (store) => store.delete(IDBKeyRange.upperBound("scratch", true)));

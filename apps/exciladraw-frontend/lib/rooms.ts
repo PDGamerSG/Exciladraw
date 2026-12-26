@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { roomNameOf } from "@/draw/library";
 import { shapesFromRows, type ChatRow } from "@/draw/http";
 import type { Shape } from "@/draw/types";
 
@@ -40,6 +41,18 @@ export function forgetRooms() {
 export async function fetchRooms(): Promise<Room[]> {
     const { data } = await api.get<{ rooms: Room[] }>("/room");
     return data.rooms ?? [];
+}
+
+/** What a board is called until someone names it. The time tells them apart. */
+export function untitled(now = new Date()) {
+    return `Untitled ${now.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** Makes a board, numbering the name if it is taken, and returns its id. */
+export async function createBoard({ section = "", title = "", shapes = [] }: { section?: string; title?: string; shapes?: Shape[] } = {}) {
+    const name = roomNameOf({ section, title: title.trim() || untitled() });
+    const { data } = await api.post<{ roomId: number }>("/room/import", { name, shapes });
+    return data.roomId;
 }
 
 let waiting = new Map<number, { resolve: (shapes: Shape[]) => void; reject: (reason: unknown) => void }[]>();

@@ -20,6 +20,7 @@ import { Backdrop } from "@/components/Backdrop";
 import { HeroSheet } from "@/components/HeroSheet";
 import { HomeActions } from "@/components/HomeActions";
 import { SiteHeader } from "@/components/SiteHeader";
+import { StartPageChoice } from "@/components/StartPageChoice";
 import { WakeServers } from "@/components/WakeServers";
 import { Wordmark } from "@/components/Wordmark";
 
@@ -102,6 +103,7 @@ export default function Page() {
                                 stroke arriving as it&apos;s drawn.
                             </p>
                             <HomeActions />
+                            <StartPageChoice />
                         </div>
 
                         <div
@@ -179,8 +181,8 @@ export default function Page() {
                                     Open a blank board.
                                 </h2>
                                 <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-chalk-300">
-                                    Make an account, name a board, send the link. That&apos;s the whole
-                                    setup.
+                                    No account needed. Make one when you want to keep a board or
+                                    invite people to it.
                                 </p>
                                 <HomeActions closing />
                             </div>

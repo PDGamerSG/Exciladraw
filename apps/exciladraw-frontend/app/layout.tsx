@@ -33,6 +33,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={fontVariables} suppressHydrationWarning>
       <head>
+        {/* the start page someone chose (lib/start.ts), before anything is painted.
+            it runs only when the site is opened, so links to the front page still work */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){if(location.pathname!=='/')return;try{var to={board:'/draw',diagrams:'/room'}[localStorage.getItem('exciladraw-start')];if(to){document.documentElement.style.visibility='hidden';location.replace(to)}}catch(e){}})()` }} />
         <script dangerouslySetInnerHTML={{ __html: `(function(){var p='dark';try{p=localStorage.getItem('exciladraw-theme')||p}catch(e){}var d=p!=='light'&&(p!=='system'||matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.dataset.theme=d?'dark':'light'})()` }} />
       </head>
       <body className={`${inter.className} bg-ink-950 text-chalk-100`}>{children}<Toaster position="bottom-center" toastOptions={{ style: { background: 'var(--ink-850)', borderColor: 'var(--ink-700)', color: 'var(--chalk-100)', borderRadius: 12, boxShadow: 'var(--panel-shadow)' } }} /></body>

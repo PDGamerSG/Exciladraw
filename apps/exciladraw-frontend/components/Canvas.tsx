@@ -2,17 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { CloudOff, Download, LayoutTemplate, Share2, Workflow } from "lucide-react";
+import { CloudOff, Download, LayoutTemplate, Loader2, Save, Share2, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { diagramFromText, editDiagram, type DiagramEdit } from "@repo/common/diagram";
 import { splitRoomName } from "@repo/common/types";
-import { Board, type Peer, type Tool, type TextEditRequest } from "@/draw/Board";
+import { Board, type BoardSocket, type Peer, type Tool, type TextEditRequest } from "@/draw/Board";
 import type { BoardConnection } from "@/draw/connection";
 import { DEFAULT_STYLE, DEFAULT_TOOL_OPTIONS, NEW_SHAPE_STYLE, type Shape, type ShapeStyle, type ToolOptions } from "@/draw/types";
 import { MAX_DOCUMENT_BYTES, parseDocument } from "@/draw/document";
 import type { BoardTemplate } from "@/draw/templates";
+import { currentUserId } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { Toolbar } from "./canvas/Toolbar";
 import { StylePanel, type PanelScope } from "./canvas/StylePanel";
 import { ViewControls, createZoomStore } from "./canvas/ViewControls";
@@ -73,7 +75,9 @@ function readPen(): Pen {
     }
 }
 
-function subscribeTo(socket: BoardConnection) {
+type Connection = BoardSocket & EventTarget & Pick<BoardConnection, "state" | "pending">;
+
+function subscribeTo(socket: Connection) {
     return (listener: () => void) => {
         socket.addEventListener("state", listener);
         return () => socket.removeEventListener("state", listener);
@@ -81,7 +85,7 @@ function subscribeTo(socket: BoardConnection) {
 }
 
 /** Says nothing while all is well, and what is happening when it is not. */
-function ConnectionNote({ socket }: { socket: BoardConnection }) {
+function ConnectionNote({ socket }: { socket: Connection }) {
     const subscribe = useMemo(() => subscribeTo(socket), [socket]);
     const status = useSyncExternalStore(subscribe, () => `${socket.state}:${socket.pending}`, () => "live:0");
     const [state, pending] = status.split(":");
@@ -106,11 +110,13 @@ function ConnectionNote({ socket }: { socket: BoardConnection }) {
     );
 }
 
-export function Canvas({ roomId, socket, room, onRenamed }: {
+export function Canvas({ roomId, socket, room, onRenamed, onSave }: {
     roomId: string;
-    socket: BoardConnection;
+    socket: Connection;
     room: RoomInfo | null;
-    onRenamed: (name: string) => void;
+    onRenamed?: (name: string) => void;
+    /** Given for a board kept only in this browser: moves it to the account, or answers false. */
+    onSave?: (shapes: Shape[]) => Promise<boolean>;
 }) {
     const { theme } = useTheme();
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -130,6 +136,8 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
     const [ready, setReady] = useState(false);
     const [dialog, setDialog] = useState<"share" | "shortcuts" | "templates" | "export" | "rename" | "text" | null>(null);
     const closeDialog = useCallback(() => setDialog(null), []);
+    const [saving, setSaving] = useState(false);
+    const home = onSave ? "/" : "/room";
 
     const name = room ? splitRoomName(room.slug) : null;
 
@@ -247,6 +255,28 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
         }
     }
 
+    const saveToAccount = useCallback(async () => {
+        if (!board || !onSave) return;
+        setSaving(true);
+        try {
+            // cleared here and in other tabs, which would otherwise bring it back
+            if (await onSave(JSON.parse(board.toDocument()).shapes as Shape[])) board.clearBoard();
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not save this board.");
+        } finally {
+            setSaving(false);
+        }
+    }, [board, onSave]);
+
+    // back from signing in to save: finish what the button started
+    const resumed = useRef(false);
+    useEffect(() => {
+        if (!onSave || !ready || !shapeCount || resumed.current) return;
+        resumed.current = true;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only known in the browser
+        if (currentUserId() && new URLSearchParams(window.location.search).has("save")) void saveToAccount();
+    }, [onSave, ready, shapeCount, saveToAccount]);
+
     async function openFile(file: File) {
         if (!board) return;
         try {
@@ -334,6 +364,8 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
 
     const selectedCount = selection.filter((s) => !(s.type === "text" && s.containerId && selection.some((o) => o.id === s.containerId))).length;
 
+    const mainButton = "mx-1 inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-[background-color,transform,opacity] duration-150 hover:bg-primary-hover disabled:opacity-40";
+
     return (
         <TooltipProvider delayDuration={400}>
             <div
@@ -348,7 +380,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                 <canvas
                     ref={canvasRef}
                     aria-label={name ? `Drawing board: ${name.title}` : "Drawing board"}
-                    className="block touch-none"
+                    className={cn("block touch-none", saving && "pointer-events-none")}
                 />
                 <input ref={importRef} type="file" accept=".json,.exciladraw,.excalidraw" className="hidden" aria-label="Open a drawing"
                     onChange={(event) => {
@@ -400,10 +432,11 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                 <header className="fixed inset-x-0 top-0 z-20 border-b border-ink-800 bg-ink-950">
                     <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 sm:px-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                         <div className="flex min-w-0 items-center gap-1">
-                            <Link href="/room" aria-label="Your diagrams" title="Your diagrams" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-chalk-100 transition-colors duration-150 hover:bg-ink-800">
+                            <Link href={home} aria-label={onSave ? "Home" : "Your diagrams"} title={onSave ? "Home" : "Your diagrams"} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-chalk-100 transition-colors duration-150 hover:bg-ink-800">
                                 <Mark className="h-[22px] w-[22px] text-iris" />
                             </Link>
                             <BoardMenu
+                                home={home}
                                 onExport={() => setDialog("export")}
                                 onRename={room?.isAdmin ? () => setDialog("rename") : undefined}
                                 onToggleGrid={() => changePen({ grid: !pen.grid })}
@@ -427,6 +460,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                                     {name.section && <span className="w-full truncate text-[11px] leading-tight text-chalk-500">{name.section}</span>}
                                 </button>
                             )}
+                            {onSave && <span className="hidden truncate px-2 text-xs text-chalk-500 sm:block">Kept in this browser only</span>}
                         </div>
 
                         <div className="hidden lg:block">
@@ -446,10 +480,15 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                                 </TooltipTrigger>
                                 <TooltipContent side="bottom">Export</TooltipContent>
                             </Tooltip>
-                            <button type="button" aria-label="Share board" onClick={() => setDialog("share")}
-                                className="mx-1 inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-hover">
-                                <Share2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Share</span>
-                            </button>
+                            {onSave ? (
+                                <button type="button" aria-label="Save to your diagrams" title="Save to your diagrams" onClick={() => void saveToAccount()} disabled={!ready || !shapeCount || saving} className={mainButton}>
+                                    {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save
+                                </button>
+                            ) : (
+                                <button type="button" aria-label="Share board" onClick={() => setDialog("share")} className={mainButton}>
+                                    <Share2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Share</span>
+                                </button>
+                            )}
                             <AccountMenu />
                         </div>
                     </div>
@@ -510,7 +549,7 @@ export function Canvas({ roomId, socket, room, onRenamed }: {
                 {dialog === "export" && board && (
                     <ExportDialog board={board} name={name?.title ?? fileName} hasSelection={selection.length > 0} onClose={closeDialog} />
                 )}
-                {dialog === "rename" && room && (
+                {dialog === "rename" && room && onRenamed && (
                     <RenameDialog roomId={room.id} name={room.slug} sections={name?.section ? [name.section] : []} onClose={closeDialog} onRenamed={onRenamed} />
                 )}
             </div>
